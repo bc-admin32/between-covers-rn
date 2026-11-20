@@ -10,6 +10,7 @@ import { signOut } from '../lib/signout';
 import { isPaywallRoute, reconcileAndroidPurchases, reconcileAmazonPurchases } from '../lib/subscription';
 import { ensureFirstLaunchAt, guestEntryRoute } from '../lib/guest';
 import { getGuestId, markSignedIn } from '../lib/analytics';
+import { markLaunchRouted } from '../lib/pendingNav';
 import { REFRESH_MARGIN_MS, refreshSession, readIdToken, tokenExpiresWithin } from '../lib/auth';
 
 const API_BASE = 'https://api.betweencovers.app';
@@ -267,6 +268,11 @@ export default function SplashScreen() {
         router.replace((await guestEntryRoute()) as any);
       } catch {
         goLogin();
+      } finally {
+        // Every path above ends in a router.replace. From here app/_layout.tsx
+        // may open a parked notification target, once the route it landed on
+        // is inside the app (lib/pendingNav.ts).
+        markLaunchRouted();
       }
     };
 

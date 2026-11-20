@@ -18,6 +18,7 @@ import {
   SpoilerCover, SpoilerTag, useSpoilerReveal, isThreadClosedError, THREAD_CLOSED_MESSAGE,
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
+import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -159,7 +160,8 @@ export default function IrisThoughtsScreen() {
   const router = useRouter();
   const { requireAccount } = useGuest();
   const insets = useSafeAreaInsets();
-  const { id, title: paramTitle, prompt: paramPrompt } = useLocalSearchParams<{ id: string; title: string; prompt: string }>();
+  // replyId: from a reply notification (via /lounge/reply): scroll to and highlight it.
+  const { id, title: paramTitle, prompt: paramPrompt, replyId: replyIdParam } = useLocalSearchParams<{ id: string; title: string; prompt: string; replyId?: string }>();
   // Explicitly decode in case Expo Router leaves %23 etc. un-decoded — the
   // Lambda pk check does a literal startsWith("IRIS#CHAT#") and will reject
   // any encoded variant.
@@ -228,6 +230,14 @@ export default function IrisThoughtsScreen() {
         .catch(() => {});
     });
   }, [threadId]);
+
+  const targetReplyId = (Array.isArray(replyIdParam) ? replyIdParam[0] : replyIdParam) ?? null;
+  const replyAnchor = useReplyAnchor(
+    scrollRef,
+    targetReplyId,
+    !loading,
+    replies.filter((r) => !blockedUsers.includes(r.userId)).map((r) => r.replyId),
+  );
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -327,8 +337,10 @@ export default function IrisThoughtsScreen() {
             </View>
           ) : (
             visibleReplies.map((reply) => (
-              <MessageBubble key={reply.replyId} reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onToast={showToast}
-                revealed={isRevealed(reply.replyId)} onReveal={reveal} />
+              <ReplyAnchor key={reply.replyId} replyId={reply.replyId} anchor={replyAnchor}>
+                <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onToast={showToast}
+                  revealed={isRevealed(reply.replyId)} onReveal={reveal} />
+              </ReplyAnchor>
             ))
           )}
           <View style={{ height: spacing.xl }} />

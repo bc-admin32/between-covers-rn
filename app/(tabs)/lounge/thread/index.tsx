@@ -18,6 +18,7 @@ import {
   SpoilerCover, SpoilerTag, SpoilerToggle, useSpoilerReveal, isThreadClosedError, THREAD_CLOSED_MESSAGE,
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
+import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -200,8 +201,10 @@ export default function LoungeThreadScreen() {
   const router = useRouter();
   const { requireAccount } = useGuest();
   const insets = useSafeAreaInsets();
-  const { id, kind, bookWorkId, bookTitle, bookAuthor, bookCover } = useLocalSearchParams<{
+  const { id, kind, bookWorkId, bookTitle, bookAuthor, bookCover, replyId: replyIdParam } = useLocalSearchParams<{
     id: string; kind?: string; bookWorkId?: string; bookTitle?: string; bookAuthor?: string; bookCover?: string;
+    // From a reply notification (via /lounge/reply): scroll to and highlight it.
+    replyId?: string;
   }>();
   // Explicitly decode — Expo Router may leave %23 un-decoded, causing the
   // Lambda's startsWith("THREAD#") check to fail and build a broken pk.
@@ -291,6 +294,14 @@ export default function LoungeThreadScreen() {
         .catch(() => {});
     });
   }, [threadId]);
+
+  const targetReplyId = firstParam(replyIdParam) ?? null;
+  const replyAnchor = useReplyAnchor(
+    scrollRef,
+    targetReplyId,
+    !loading && !!thread,
+    replies.filter((r) => !blockedUsers.includes(r.userId)).map((r) => r.replyId),
+  );
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -488,8 +499,9 @@ export default function LoungeThreadScreen() {
           </View>
         ) : (
           visibleReplies.map((reply) => (
-            editingReply?.replyId === reply.replyId ? (
-              <View key={reply.replyId} style={styles.editContainer}>
+            <ReplyAnchor key={reply.replyId} replyId={reply.replyId} anchor={replyAnchor}>
+            {editingReply?.replyId === reply.replyId ? (
+              <View style={styles.editContainer}>
                 <TextInput
                   value={editText}
                   onChangeText={setEditText}
@@ -517,9 +529,10 @@ export default function LoungeThreadScreen() {
                 ) : null}
               </View>
             ) : (
-              <ReplyCard key={reply.replyId} reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
+              <ReplyCard reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
                 revealed={isRevealed(reply.replyId)} onReveal={reveal} />
-            )
+            )}
+            </ReplyAnchor>
           ))
         )}
         <View style={{ height: spacing.xl }} />

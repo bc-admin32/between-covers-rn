@@ -14,6 +14,13 @@ import { colors } from '../lib/theme';
 import { withIAPContext } from '../lib/iap-shim';
 import { initAnalytics, track, sendPendingCrashReports, setScreen } from '../lib/analytics';
 import { captureFromUrl } from '../lib/attribution';
+import { routeForNotification } from '../lib/notificationRoutes';
+import {
+  hasLaunchRouted, isAppArea, isAppOpen, setAppOpen, setPendingRoute, takePendingRoute,
+} from '../lib/pendingNav';
+
+// Notification taps already handled in this JS session (see the tap handler).
+const handledNotificationIds = new Set<string>();
 
 // HeyCatch (product analytics, wraps posthog-react-native) — separate from
 // this app's own lib/analytics.ts track() calls below, not a replacement.
@@ -191,16 +198,54 @@ function RootLayout() {
     return () => sub.remove();
   }, []);
 
-  // Notification taps → route into the lounge.
-  // Token registration lives in (tabs)/_layout.tsx so it only runs post-auth.
+  // "App open" tracking for notification targets (lib/pendingNav.ts): open
+  // once the launch gate has routed AND we're inside the app (not splash,
+  // login/age gate/paywall, onboarding). The reply landing route is skipped:
+  // it's transient and decides for itself from the screen underneath it. As
+  // soon as the app is open, a parked target (cold-start tap, a tap that came
+  // in on login, a Fire deepLink) is opened.
+  const segmentsKey = segments.join('/');
+  const onReplyRoute = segments[0] === '(tabs)' && segments[1] === 'lounge' && segments[2] === 'reply';
   useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
-      const data = response.notification.request.content.data as Record<string, unknown>;
-      if (data?.type === 'iris_live' || data?.screen === 'lounge') {
-        navigateWhenReady('/(tabs)/lounge');
+    if (onReplyRoute) return;
+    const open = hasLaunchRouted() && isAppArea(segments);
+    setAppOpen(open);
+    if (!open) return;
+    const target = takePendingRoute();
+    if (target) router.push(target as any);
+    // segmentsKey stands in for segments (a new array every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [segmentsKey]);
+
+  // Notification taps. Token registration lives in (tabs)/_layout.tsx so it
+  // only runs post-auth. Payload → route mapping: lib/notificationRoutes.ts.
+  //   Cold start: the tap that launched the app is read once here
+  //   (getLastNotificationResponse); the listener isn't guaranteed to see it.
+  //   Warm: the listener. Each tap is handled once (by notification id), so a
+  //   cold-start tap the listener also reports isn't handled twice.
+  // While the app isn't open the target is parked and opened by the effect
+  // above, so a launch tap goes through Face ID / session resolve first.
+  useEffect(() => {
+    const handle = (response: Notifications.NotificationResponse | null) => {
+      if (!response) return;
+      const id = response.notification.request.identifier;
+      if (handledNotificationIds.has(id)) return;
+      handledNotificationIds.add(id);
+      const target = routeForNotification(
+        response.notification.request.content.data as Record<string, unknown> | undefined,
+      );
+      if (!target) return;
+      if (isAppOpen()) {
+        try { Notifications.clearLastNotificationResponse(); } catch {}
+        navigateWhenReady(target);
+      } else {
+        setPendingRoute(target);
       }
-    });
+    };
+    handle(Notifications.getLastNotificationResponse());
+    const sub = Notifications.addNotificationResponseReceivedListener(handle);
     return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!fontsLoaded) {

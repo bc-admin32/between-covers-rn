@@ -93,6 +93,11 @@ export default function AccountSettingsScreen() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [notifStatus, setNotifStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  // Reply pushes (lounge_reply). Independent of notificationsEnabled, which
+  // the backend doesn't apply to replies. Defaults on.
+  const [replyNotificationsEnabled, setReplyNotificationsEnabled] = useState(true);
+  const [savingReplyNotifications, setSavingReplyNotifications] = useState(false);
+  const [replyNotifStatus, setReplyNotifStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [escape, setEscape] = useState<string | null>(null);
   const [escapeMode, setEscapeMode] = useState<EscapeMode>('THEME');
   const [escapeStatus, setEscapeStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
@@ -123,6 +128,7 @@ export default function AccountSettingsScreen() {
         setTimeZoneMode(data.timeZoneMode ?? 'AUTO');
         setCountry(data.country ?? 'US');
         setNotificationsEnabled(data.notificationsEnabled ?? false);
+        setReplyNotificationsEnabled(data.replyNotificationsEnabled ?? true);
         setEscape(data.readingLocation ?? null);
         setEscapeMode(data.escapeMode === 'CUSTOM' ? 'CUSTOM' : 'THEME');
       } catch {
@@ -273,6 +279,24 @@ export default function AccountSettingsScreen() {
       setTimeout(() => setNotifStatus('idle'), 3000);
     } finally {
       setSavingNotifications(false);
+    }
+  };
+
+  const handleReplyNotificationToggle = async (v: boolean) => {
+    await Haptics.selectionAsync();
+    setReplyNotificationsEnabled(v);
+    setSavingReplyNotifications(true);
+    setReplyNotifStatus('saving');
+    try {
+      await apiPatch('/profile', { replyNotificationsEnabled: v });
+      setReplyNotifStatus('saved');
+      setTimeout(() => setReplyNotifStatus('idle'), 2000);
+    } catch {
+      setReplyNotificationsEnabled(!v);
+      setReplyNotifStatus('error');
+      setTimeout(() => setReplyNotifStatus('idle'), 3000);
+    } finally {
+      setSavingReplyNotifications(false);
     }
   };
 
@@ -528,6 +552,22 @@ export default function AccountSettingsScreen() {
                 thumbColor="#fff"
               />
             </View>
+            <View style={[styles.toggleRow, styles.toggleRowSpaced]}>
+              <View style={styles.biometricLabelWrap}>
+                <Text style={styles.toggleLabel}>Replies to My Comments</Text>
+                <Text style={styles.biometricHelper}>Get notified when someone replies directly to your comment, including Iris.</Text>
+                {replyNotifStatus === 'saving' && <Text style={styles.notifStatusText}>Saving…</Text>}
+                {replyNotifStatus === 'saved' && <Text style={[styles.notifStatusText, { color: PF.success }]}>Saved ✓</Text>}
+                {replyNotifStatus === 'error' && <Text style={[styles.notifStatusText, { color: PF.accent }]}>Failed to save</Text>}
+              </View>
+              <Switch
+                value={replyNotificationsEnabled}
+                onValueChange={handleReplyNotificationToggle}
+                disabled={savingReplyNotifications}
+                trackColor={{ false: PF.switchOff, true: PF.accent }}
+                thumbColor="#fff"
+              />
+            </View>
           </SectionCard>
 
           {/* SECURITY */}
@@ -647,6 +687,7 @@ const styles = StyleSheet.create({
   saveButtonDisabled: { backgroundColor: PF.pill },
   saveButtonText: { fontSize: 13, fontWeight: '700', color: '#fff', letterSpacing: 0.8, textTransform: 'uppercase' },
   toggleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  toggleRowSpaced: { marginTop: spacing.md },
   toggleLabel: { fontSize: 13, color: PF.text },
   notifStatusText: { fontSize: 11, color: PF.label, marginTop: 2 },
   tzOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
