@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { confirmAge, guestEntryRoute } from '../../lib/guest';
+import { guestEntryRoute, isAgeConfirmed } from '../../lib/guest';
+import { isAgeBlocked, needsStoreCheck, recordSelfAttested, runStoreCheck, syncAgeCheck } from '../../lib/ageCheck';
 import { track } from '../../lib/analytics';
 import { spacing, radius } from '../../lib/theme';
 
@@ -11,13 +12,65 @@ import { spacing, radius } from '../../lib/theme';
 // dropped server-side). Flip to false to stop sending it.
 const SEND_AGE_GATE_CONFIRMED = true;
 
-// First-launch 18+ confirmation. Blocks the app until confirmed; the
-// confirmation is stored in SecureStore (bc_age_confirmed) and never asked
-// again on this install.
+// Only in-app routes may be passed as ?next= (it's a route param, so a deep
+// link could set it).
+function safeNext(v: string | string[] | undefined): string | null {
+  const raw = Array.isArray(v) ? v[0] : v;
+  if (!raw) return null;
+  let next = raw;
+  try { next = decodeURIComponent(raw); } catch {}
+  return next.startsWith('/') && !next.startsWith('//') ? next : null;
+}
+
+// The 18+ gate (lib/ageCheck.ts). Order:
+//   1. Blocked on this install (a minor outcome) → "Sorry, not yet", always.
+//   2. The store's age signal, once per install, where the device can ask
+//      (Apple's sheet on iOS 26+, Play's prompt on the Google Play build):
+//        adult → no question, continue
+//        minor → "Sorry, not yet" (kept across relaunches)
+//        unknown (declined, unsupported, error) → step 3
+//   3. Our own 18+ question, unless this install already answered it.
+// Launch (app/index.tsx) sends installs here with ?next=<route> when they
+// passed the question before this check existed: they get step 2 once and
+// then carry on to `next`.
 export default function AgeGateScreen() {
   const router = useRouter();
-  const [declined, setDeclined] = useState(false);
+  const params = useLocalSearchParams<{ next?: string }>();
+  const next = safeNext(params.next);
+  const [phase, setPhase] = useState<'checking' | 'question' | 'declined'>('checking');
   const [confirming, setConfirming] = useState(false);
+  const declined = phase === 'declined';
+
+  const proceed = async () => {
+    router.replace((next ?? (await guestEntryRoute())) as any);
+  };
+
+  const block = () => {
+    setPhase('declined');
+    // Members: record the minor outcome on the Users record.
+    syncAgeCheck();
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      if (await isAgeBlocked()) { if (!cancelled) block(); return; }
+      if (await needsStoreCheck()) {
+        const signal = await runStoreCheck();
+        if (cancelled) return;
+        if (signal === 'minor') { block(); return; }
+        if (signal === 'adult') { await proceed(); return; }
+      }
+      if (cancelled) return;
+      // Store gave nothing: an install that already answered our question
+      // carries on; otherwise ask it.
+      if (await isAgeConfirmed()) { await proceed(); return; }
+      setPhase('question');
+    })();
+    return () => { cancelled = true; };
+    // Runs once per visit to the gate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Hardware back must not skip the gate.
   useEffect(() => {
@@ -30,13 +83,18 @@ export default function AgeGateScreen() {
     setConfirming(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      await confirmAge();
+      await recordSelfAttested('adult');
     } catch {
       setConfirming(false);
       return;
     }
     if (SEND_AGE_GATE_CONFIRMED) track('age_gate_confirmed');
-    router.replace((await guestEntryRoute()) as any);
+    await proceed();
+  };
+
+  const handleUnder18 = async () => {
+    await recordSelfAttested('minor').catch(() => {});
+    block();
   };
 
   // Members skip the guest flow. Sign-in and sign-up are the same OAuth flow
@@ -45,7 +103,7 @@ export default function AgeGateScreen() {
   const handleSignIn = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
-      await confirmAge();
+      await recordSelfAttested('adult');
     } catch {
       return;
     }
@@ -62,7 +120,9 @@ export default function AgeGateScreen() {
       />
 
       <View style={styles.card}>
-        {declined ? (
+        {phase === 'checking' ? (
+          <ActivityIndicator color="#B83255" />
+        ) : declined ? (
           <>
             <Text style={styles.title}>Sorry, not yet</Text>
             <Text style={styles.body}>
@@ -87,14 +147,14 @@ export default function AgeGateScreen() {
             >
               <Text style={styles.primaryButtonText}>I'm 18 or older</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={styles.secondaryButton} onPress={() => setDeclined(true)}>
+            <TouchableOpacity style={styles.secondaryButton} onPress={handleUnder18}>
               <Text style={styles.secondaryButtonText}>I'm under 18</Text>
             </TouchableOpacity>
           </>
         )}
       </View>
 
-      {!declined && (
+      {phase === 'question' && (
         <View style={styles.memberRow}>
           <TouchableOpacity onPress={handleSignIn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={styles.memberText}>

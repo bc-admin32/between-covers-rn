@@ -50,6 +50,16 @@ function tokenExpiry(token: string): number | null {
   }
 }
 
+// The account id (sub claim, an ASCII UUID in Cognito), or null if unreadable.
+export function tokenSubject(token: string): string | null {
+  try {
+    const payload = JSON.parse(decodeBase64Url(token.split('.')[1]));
+    return typeof payload.sub === 'string' ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 // True when the token expires within `ms`. An unreadable exp counts as not
 // expiring — the backend stays the authority on validity.
 export function tokenExpiresWithin(token: string, ms: number): boolean {

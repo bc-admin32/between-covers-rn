@@ -1,0 +1,44 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.agesignal'
+version = '1.0.0'
+
+// Local module, never published; same opt-out as modules/adm-push (the
+// plugin's publishing setup expects a "release" component, which doesn't
+// exist once productFlavors are declared).
+expoModule {
+  canBePublished = false
+}
+
+android {
+  namespace "expo.modules.agesignal"
+
+  // Same dimension + flavor names as modules/adm-push and :app (amazon
+  // variant). The Google Play build (:app has no flavors there) resolves to
+  // googlePlay via the project-wide missingDimensionStrategy in
+  // plugins/withAdmPushFlavorFix.js, which applies to every subproject.
+  flavorDimensions "appstore"
+  productFlavors {
+    googlePlay { dimension "appstore" }
+    amazon     { dimension "appstore" }
+  }
+
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+
+  lintOptions {
+    abortOnError false
+  }
+}
+
+dependencies {
+  // Play Age Signals, googlePlay flavor only: the Amazon (Fire OS) build gets
+  // no Google library and no consent activity at all (src/amazon is a stub
+  // that answers "unknown"). Public API checked against the 0.0.6 AAR.
+  googlePlayImplementation 'com.google.android.play:age-signals:0.0.6'
+}

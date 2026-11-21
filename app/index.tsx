@@ -11,6 +11,7 @@ import { isPaywallRoute, reconcileAndroidPurchases, reconcileAmazonPurchases } f
 import { ensureFirstLaunchAt, guestEntryRoute } from '../lib/guest';
 import { getGuestId, markSignedIn } from '../lib/analytics';
 import { markLaunchRouted } from '../lib/pendingNav';
+import { routeThroughAgeGate } from '../lib/ageCheck';
 import { REFRESH_MARGIN_MS, refreshSession, readIdToken, tokenExpiresWithin } from '../lib/auth';
 
 const API_BASE = 'https://api.betweencovers.app';
@@ -247,7 +248,9 @@ export default function SplashScreen() {
             if (resolved.ok && resolved.data?.nextRoute?.startsWith('/')) {
               // Back in with the stored token (Face ID gate passed, or none).
               await markSignedIn();
-              router.replace(normalizeRoute(resolved.data.nextRoute) as any);
+              // Members go through the 18+ store check too (once per install;
+              // blocked installs stop there). See lib/ageCheck.ts.
+              router.replace((await routeThroughAgeGate(normalizeRoute(resolved.data.nextRoute))) as any);
               return;
             }
 
@@ -265,7 +268,7 @@ export default function SplashScreen() {
 
         // ── GUEST (no token, or its session is gone) ─────────────────────
         // 18+ gate first, then guest browsing (no time limit).
-        router.replace((await guestEntryRoute()) as any);
+        router.replace((await routeThroughAgeGate(await guestEntryRoute())) as any);
       } catch {
         goLogin();
       } finally {

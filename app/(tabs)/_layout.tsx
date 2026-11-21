@@ -1,8 +1,9 @@
-import { Tabs } from 'expo-router';
+import { Tabs, useRouter } from 'expo-router';
 import { View, StyleSheet, AppState } from 'react-native';
 import { useEffect, useState } from 'react';
 import { apiGet } from '../../lib/api';
 import { registerForPushNotifications } from '../../lib/pushNotifications';
+import { syncAgeCheck } from '../../lib/ageCheck';
 import { useGuest } from '../../lib/useGuest';
 import { loadSavedCozyLayout, refreshActiveCozyLayout, useActiveCozyLayout } from '../../lib/cozyLayout';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -78,6 +79,18 @@ export default function TabLayout() {
   // permission prompt), so wait until we know this is a signed-in user.
   useEffect(() => {
     if (isGuest === false) registerForPushNotifications();
+  }, [isGuest]);
+
+  // Members: record this install's 18+ outcome on the Users record (once per
+  // account and outcome). If the backend already holds a minor result for
+  // this account, this install is blocked too (lib/ageCheck.ts).
+  const router = useRouter();
+  useEffect(() => {
+    if (isGuest !== false) return;
+    syncAgeCheck().then((recorded) => {
+      if (recorded === 'minor') router.replace('/(auth)/age-gate' as any);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGuest]);
 
   const bottomPad = insets.bottom > 0 ? insets.bottom : 8;

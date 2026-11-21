@@ -3,7 +3,7 @@
     "name": "Between Covers",
     "slug": "BetweenCovers",
     "owner": "betweencovers",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "com.betweencovers.app",
@@ -33,6 +33,9 @@
         "LSApplicationQueriesSchemes": ["spotify"],
         "UIBackgroundModes": ["remote-notification"],
         "UIRequiredDeviceCapabilities": ["arm64"]
+      },
+      "entitlements": {
+        "com.apple.developer.declared-age-range": true
       }
 
     },
