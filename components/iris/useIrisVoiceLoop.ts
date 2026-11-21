@@ -280,6 +280,44 @@ function isTermsError(err: unknown): boolean {
   return err instanceof ApiError && err.status === 403 && err.body?.error === 'VOICE_TERMS_REQUIRED';
 }
 
+// iOS: keeps expo-audio from switching off the audio session under the mic.
+// expo-audio (SDK 58) deactivates the shared AVAudioSession ~100 ms after its
+// last "session keeper" player is released, unless one of ITS OWN players or
+// recorders is busy. The mic is @siteed/audio-studio's, which expo-audio can't
+// see, so releasing Iris's last clip switched the session off and stopped the
+// mic: after her first reply she couldn't hear the user. (expo-audio 1.1.1 on
+// SDK 54 never deactivated for keepAudioSessionActive players.)
+//
+// A player becomes a keeper when it plays, and stays one until it's released.
+// So one silent clip, played once at volume 0 and kept for the whole voice
+// session, keeps the session on; it's released after the mic has stopped.
+// Returns the release function, or null if it couldn't start (voice still
+// works, just with the bug).
+const KEEP_ALIVE_MS = 200;
+
+function startIosSessionKeepAlive(): (() => void) | null {
+  if (Platform.OS !== 'ios') return null;
+  const file = new File(Paths.cache, `iris-keepalive-${Date.now()}.wav`);
+  try {
+    // 16-bit mono PCM silence (all zero bytes).
+    file.writeSync(buildWav([new Uint8Array((SAMPLE_RATE * KEEP_ALIVE_MS / 1000) * 2)]));
+    const player = createAudioPlayer({ uri: file.uri }, { keepAudioSessionActive: true });
+    player.volume = 0;
+    player.play();
+    breadcrumb('voice: session keep-alive started');
+    return () => {
+      breadcrumb('voice: session keep-alive released');
+      try { player.remove(); } catch {}
+      try { player.release(); } catch {}
+      try { file.delete(); } catch {}
+    };
+  } catch (e) {
+    breadcrumb(`voice: session keep-alive failed: ${e instanceof Error ? e.message : String(e)}`);
+    try { file.delete(); } catch {}
+    return null;
+  }
+}
+
 // Base64 of a byte array, encoded natively via a temp file (a ~2 MB turn is
 // slow to encode in JS).
 async function bytesToBase64(bytes: Uint8Array): Promise<string> {
@@ -766,6 +804,9 @@ export function useIrisVoiceLoop(opts: Options) {
     // 'background' (Android has no 'inactive'). iOS reports its permission
     // alert as 'inactive', which is ignored here anyway.
     let permissionPending = false;
+    // iOS session keep-alive (see startIosSessionKeepAlive); started once the
+    // mic is running, released after it stops.
+    let releaseKeepAlive: (() => void) | null = null;
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state !== 'background') return;
       if (permissionPending) {
@@ -820,6 +861,7 @@ export function useIrisVoiceLoop(opts: Options) {
           stopRecording().catch(() => {});
           return;
         }
+        releaseKeepAlive = startIosSessionKeepAlive();
         listen();
       } catch (e) {
         if (stats.startRecording === 'pending') {
@@ -868,7 +910,14 @@ export function useIrisVoiceLoop(opts: Options) {
       // stopping is still reported.
       const trail = currentTrail();
       breadcrumb('voice: stopRecording');
-      stopRecording().catch(() => {}).finally(() => endBreadcrumbs(trail));
+      // The keep-alive goes only after the mic has stopped, so expo-audio
+      // can't switch the session off under a running recording.
+      const keepAlive = releaseKeepAlive;
+      releaseKeepAlive = null;
+      stopRecording().catch(() => {}).finally(() => {
+        keepAlive?.();
+        endBreadcrumbs(trail);
+      });
       setPhase('idle');
       setReplyText(null);
     };
