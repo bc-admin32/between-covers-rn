@@ -1,6 +1,7 @@
 import { View, StyleSheet } from 'react-native';
 import IrisVoiceView from './IrisVoiceView';
 import { useIrisVoiceLoop } from './useIrisVoiceLoop';
+import type { IrisBook } from '../../lib/irisBooks';
 
 // Voice mode for the Iris chat screen. The screen loads this file only when
 // the user switches to voice, so the audio libraries (expo-audio,
@@ -13,13 +14,15 @@ type Props = {
   from: string;
   openingMessage: string;
   onSessionId: (id: string) => void;
-  onTurn: (turn: { transcript: string; reply: string }) => void;
+  onTurn: (turn: { transcript: string; reply: string; books: IrisBook[] }) => void;
+  // A recommended book's card was tapped (the screen leaves voice first).
+  onOpenBook: (book: IrisBook) => void;
   onTermsRequired: () => void;
   onBackground: () => void;
   onVoiceLimitReached: () => void;
 };
 
-export default function IrisVoiceSession({ paddingBottom, ...loopOpts }: Props) {
+export default function IrisVoiceSession({ paddingBottom, onOpenBook, ...loopOpts }: Props) {
   const voice = useIrisVoiceLoop({ ...loopOpts, active: true });
 
   return (
@@ -28,6 +31,8 @@ export default function IrisVoiceSession({ paddingBottom, ...loopOpts }: Props) 
         phase={voice.phase}
         level={voice.level}
         replyText={voice.replyText}
+        books={voice.replyBooks}
+        onOpenBook={onOpenBook}
         error={voice.error}
         onPressCircle={voice.interrupt}
       />

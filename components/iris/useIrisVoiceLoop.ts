@@ -16,6 +16,7 @@ import {
 import { breadcrumb, currentTrail, endBreadcrumbs, recentBreadcrumbs } from '../../lib/crashCapture';
 import { ReplyQueue, type QueuePlayer, type ReplyQueueSummary } from '../../lib/irisReplyQueue';
 import { reportClientError, track } from '../../lib/analytics';
+import { normalizeIrisBooks, type IrisBook } from '../../lib/irisBooks';
 
 // Talking over Iris stops her. Off on Fire: its echo cancellation lets her
 // own voice through the mic, which interrupted her mid-sentence. Fire users
@@ -47,6 +48,7 @@ type VoiceResponse = {
   audioFormat?: string;
   noSpeech?: boolean;
   voiceLimitReached?: boolean;
+  books?: unknown; // recommended books (lib/irisBooks.ts)
 };
 
 type Options = {
@@ -55,7 +57,8 @@ type Options = {
   from: string;
   openingMessage: string;
   onSessionId: (id: string) => void;
-  onTurn: (turn: { transcript: string; reply: string }) => void;
+  // books: the books Iris recommended in this turn ([] if none).
+  onTurn: (turn: { transcript: string; reply: string; books: IrisBook[] }) => void;
   onTermsRequired: () => void;
   // The app went to the background while voice mode was on (not counting the
   // mic permission dialog).
@@ -367,6 +370,9 @@ export function useIrisVoiceLoop(opts: Options) {
 
   const [phase, setPhaseState] = useState<VoicePhase>('idle');
   const [replyText, setReplyText] = useState<string | null>(null);
+  // Books Iris recommended in the latest reply, shown as cards under her
+  // face until the next turn.
+  const [replyBooks, setReplyBooks] = useState<IrisBook[]>([]);
   const [error, setError] = useState<VoiceErrorKind | null>(null);
   const level = useRef(new Animated.Value(0)).current;
 
@@ -608,7 +614,9 @@ export function useIrisVoiceLoop(opts: Options) {
           // The turn is part of the conversation even if the user has since
           // left voice mode, so hand it to the chat screen either way.
           if (line.sessionId) optsRef.current.onSessionId(line.sessionId);
-          if (transcript && line.reply) optsRef.current.onTurn({ transcript, reply: line.reply });
+          const books = normalizeIrisBooks(line.books);
+          if (transcript && line.reply) optsRef.current.onTurn({ transcript, reply: line.reply, books });
+          if (isCurrent()) setReplyBooks(books);
           if (line.voiceLimitReached) {
             // Let the goodbye finish, then switch to text. Nothing playing
             // (no audio, already stopped, or voice mode left): switch now.
@@ -670,6 +678,7 @@ export function useIrisVoiceLoop(opts: Options) {
     armStuckWatch(gen, timing);
     setPhase('thinking');
     setReplyText(null);
+    setReplyBooks([]);
     const { sessionId, from, openingMessage } = optsRef.current;
 
     try {
@@ -722,13 +731,14 @@ export function useIrisVoiceLoop(opts: Options) {
       // bubbles to the chat screen either way.
       if (res.sessionId) optsRef.current.onSessionId(res.sessionId);
       if (!res.noSpeech && res.transcript && res.reply) {
-        optsRef.current.onTurn({ transcript: res.transcript, reply: res.reply });
+        optsRef.current.onTurn({ transcript: res.transcript, reply: res.reply, books: normalizeIrisBooks(res.books) });
       }
       if (!isCurrent()) {
         sendTurnTiming(timing, 'abandoned');
         if (res.voiceLimitReached) endVoice();
         return;
       }
+      setReplyBooks(res.noSpeech ? [] : normalizeIrisBooks(res.books));
       if (res.voiceLimitReached && !res.noSpeech) {
         setError(null);
         if (res.audio) {
@@ -806,9 +816,11 @@ export function useIrisVoiceLoop(opts: Options) {
     if (ev.type === 'speechStart') {
       setError(null);
       setReplyText(null);
+      setReplyBooks([]);
     } else if (ev.type === 'bargeIn') {
       stopPlayback();
       setReplyText(null);
+      setReplyBooks([]);
       setPhase('listening');
     } else if (ev.type === 'turnEnd') {
       sendTurn(ev.chunks, ev.info);
@@ -824,6 +836,7 @@ export function useIrisVoiceLoop(opts: Options) {
     const stats = statsRef.current;
     setError(null);
     setReplyText(null);
+    setReplyBooks([]);
 
     // Leaving the app leaves voice mode, except for the mic permission dialog:
     // on Android it pauses the app, which React Native reports as
@@ -954,6 +967,7 @@ export function useIrisVoiceLoop(opts: Options) {
       });
       setPhase('idle');
       setReplyText(null);
+      setReplyBooks([]);
     };
     // onAudioStream is stable for the session; restart only on active.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -971,5 +985,5 @@ export function useIrisVoiceLoop(opts: Options) {
     else listen();
   }, [endVoice, listen, stopPlayback]);
 
-  return { phase, level, replyText, error, interrupt };
+  return { phase, level, replyText, replyBooks, error, interrupt };
 }

@@ -5,6 +5,8 @@ import {
 import { spacing } from '../../lib/theme';
 import { breadcrumb } from '../../lib/crashCapture';
 import type { VoiceErrorKind, VoicePhase } from './useIrisVoiceLoop';
+import { IrisBookList } from './IrisBookCard';
+import type { IrisBook } from '../../lib/irisBooks';
 
 const CIRCLE = 168;
 // 512×512, already framed for a circle (face centred, head and shoulders in).
@@ -28,6 +30,8 @@ type Props = {
   phase: VoicePhase;
   level: Animated.Value; // 0–1, Iris's playback level
   replyText: string | null; // shown when a reply came back without audio
+  books: IrisBook[]; // recommended in the latest reply; cards under the face
+  onOpenBook: (book: IrisBook) => void;
   error: VoiceErrorKind | null;
   onPressCircle: () => void;
 };
@@ -35,7 +39,7 @@ type Props = {
 // State is shown only by the circle: still while listening, a slow soft
 // breathing glow while thinking, and a glow that follows Iris's voice while
 // she speaks. No status words on screen; screen readers get labels instead.
-export default function IrisVoiceView({ phase, level, replyText, error, onPressCircle }: Props) {
+export default function IrisVoiceView({ phase, level, replyText, books, onOpenBook, error, onPressCircle }: Props) {
   const breath = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -121,9 +125,10 @@ export default function IrisVoiceView({ phase, level, replyText, error, onPressC
               </Text>
             )}
           </View>
-        ) : replyText ? (
+        ) : replyText || books.length > 0 ? (
           <ScrollView style={styles.replyScroll} contentContainerStyle={styles.replyContent} showsVerticalScrollIndicator={false}>
-            <Text style={styles.replyText} selectable>{replyText}</Text>
+            {!!replyText && <Text style={styles.replyText} selectable>{replyText}</Text>}
+            <IrisBookList books={books} onPress={onOpenBook} />
           </ScrollView>
         ) : null}
       </View>

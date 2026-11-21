@@ -18,6 +18,8 @@ import { needsIrisVoiceTerms } from '../../../lib/irisVoiceTerms';
 import IrisVoiceTermsModal from '../../../components/iris/IrisVoiceTermsModal';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
 import { usePlayroom } from '../../../lib/playroomPage';
+import { normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
+import { IrisBookList } from '../../../components/iris/IrisBookCard';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
 // If loading throws, VoiceErrorBoundary gets the real error and drops back to
@@ -44,6 +46,8 @@ type Message = {
   id: string;
   role: 'iris' | 'user';
   text: string;
+  // Iris replies: books she recommended, shown as cards under the bubble.
+  books?: IrisBook[];
 };
 
 function TypingIndicator() {
@@ -132,6 +136,12 @@ export default function IrisChatScreen() {
 
   // ── Voice mode ──
   const [mode, setMode] = useState<'text' | 'voice'>('text');
+
+  // A recommended book's card: open its page; Back returns to the chat.
+  const openBook = useCallback((book: IrisBook) => {
+    router.push(`/book?workId=${encodeURIComponent(book.workId)}` as any);
+  }, [router]);
+
   const [voiceTermsVisible, setVoiceTermsVisible] = useState(false);
   const [checkingVoice, setCheckingVoice] = useState(false);
   const reopenVoiceTermsRef = useRef(false);
@@ -254,7 +264,7 @@ export default function IrisChatScreen() {
     setError(null);
 
     try {
-      const res = await apiPost<{ reply: string; sessionId: string; softLimit?: boolean }>(
+      const res = await apiPost<{ reply: string; sessionId: string; softLimit?: boolean; books?: unknown }>(
         '/iris/chat',
         {
           message: text,
@@ -268,7 +278,7 @@ export default function IrisChatScreen() {
 
       setMessages((prev) => [
         ...prev,
-        { id: `iris-${Date.now()}`, role: 'iris', text: res.reply },
+        { id: `iris-${Date.now()}`, role: 'iris', text: res.reply, books: normalizeIrisBooks(res.books) },
       ]);
     } catch {
       setError("Iris stepped away for a moment — try again?");
@@ -350,13 +360,19 @@ export default function IrisChatScreen() {
               from={from}
               openingMessage={openingMessage}
               onSessionId={(id) => setSessionId((prev) => prev ?? id)}
-              onTurn={({ transcript, reply }) => {
+              onTurn={({ transcript, reply, books }) => {
                 const t = Date.now();
                 setMessages((prev) => [
                   ...prev,
                   { id: `user-${t}`, role: 'user', text: transcript },
-                  { id: `iris-${t}`, role: 'iris', text: reply },
+                  { id: `iris-${t}`, role: 'iris', text: reply, books },
                 ]);
+              }}
+              // Leave voice first: opening a screen over this one isn't
+              // leaving the app, so the mic would keep running underneath.
+              onOpenBook={(book) => {
+                setMode('text');
+                openBook(book);
               }}
               onTermsRequired={() => {
                 setMode('text');
@@ -415,6 +431,7 @@ export default function IrisChatScreen() {
                     {copiedId === msg.id ? 'Copied' : 'Copy'}
                   </Text>
                 </TouchableOpacity>
+                {!!msg.books?.length && <IrisBookList books={msg.books} onPress={openBook} />}
               </View>
               <Image source={{ uri: IRIS_AVATAR }} style={styles.irisAvatar} />
             </View>
