@@ -285,7 +285,7 @@ function isTermsError(err: unknown): boolean {
 async function bytesToBase64(bytes: Uint8Array): Promise<string> {
   const file = new File(Paths.cache, `iris-turn-${Date.now()}.wav`);
   try {
-    file.write(bytes);
+    file.writeSync(bytes);
     return await file.base64();
   } finally {
     try { file.delete(); } catch {}
@@ -412,7 +412,8 @@ export function useIrisVoiceLoop(opts: Options) {
   // remove(), which on Android leaves the native player alive).
   const createClipPlayer = useCallback((reply: Reply, audioB64: string): QueuePlayer => {
     const file = new File(Paths.cache, `iris-reply-${Date.now()}-${clipCounter++}.mp3`);
-    file.write(audioB64, { encoding: 'base64' });
+    // Sync: the player opens the file on the next line (write is async from SDK 58).
+    file.writeSync(audioB64, { encoding: 'base64' });
     const player = createAudioPlayer({ uri: file.uri }, { updateInterval: 100, keepAudioSessionActive: true });
     const subs: { remove: () => void }[] = [];
     let active = false;

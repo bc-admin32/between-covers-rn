@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Alert, Switch, Linking, Platform,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import * as Device from 'expo-device';
 import { CaretDown, CaretLeft } from '../../../../components/icons';
 import OptionSheet from '../../../../components/profile/OptionSheet';
@@ -103,7 +104,7 @@ export default function AccountSettingsScreen() {
   const [escapeStatus, setEscapeStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   // Home's My Escape button opens this screen with ?section=escape: scroll to the card.
   const params = useLocalSearchParams<{ section?: string }>();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const [contentY, setContentY] = useState<number | null>(null);
   const [escapeY, setEscapeY] = useState<number | null>(null);
   const [savingBiometric, setSavingBiometric] = useState(false);

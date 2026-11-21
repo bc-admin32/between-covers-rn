@@ -67,7 +67,8 @@ function saveError(error: unknown, isFatal: boolean): void {
   };
   const file = reportsFile();
   const saved = readJson<CrashEntry[]>(file, []);
-  file.write(JSON.stringify([...saved, entry].slice(-MAX_REPORTS)));
+  // Sync: the app may be about to die (File.write is async from SDK 58).
+  file.writeSync(JSON.stringify([...saved, entry].slice(-MAX_REPORTS)));
 }
 
 function install(): void {
@@ -148,7 +149,7 @@ export function breadcrumb(step: string): void {
   if (!trailActive) return;
   try {
     breadcrumbs = [...breadcrumbs, `${new Date().toISOString()} ${step}`].slice(-MAX_BREADCRUMBS);
-    breadcrumbsFile().write(JSON.stringify(breadcrumbs));
+    breadcrumbsFile().writeSync(JSON.stringify(breadcrumbs));
   } catch {
     // Best effort.
   }

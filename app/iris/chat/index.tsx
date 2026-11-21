@@ -3,6 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, KeyboardAvoidingView, Platform, Image, Pressable, Alert,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { CaretLeft, Copy, Check, Microphone, ChatCircleText } from '../../../components/icons';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter, useLocalSearchParams, useFocusEffect } from 'expo-router';
@@ -124,7 +125,7 @@ export default function IrisChatScreen() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const { isGuest, requireAccount } = useGuest();
   const pendingCheckedRef = useRef(false);
   const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);

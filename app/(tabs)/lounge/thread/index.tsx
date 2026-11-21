@@ -4,6 +4,7 @@ import {
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
   Platform, Keyboard,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Image } from 'expo-image';
 import { CaretLeft } from '../../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -246,7 +247,7 @@ export default function LoungeThreadScreen() {
   const { isRevealed, reveal } = useSpoilerReveal();
   const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
 

@@ -4,6 +4,7 @@ import {
   StyleSheet, ActivityIndicator, TextInput,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { Image } from 'expo-image';
 import { OptimizedImage } from '../../../components/OptimizedImage';
 import { CaretLeft } from '../../../components/icons';
@@ -100,7 +101,7 @@ function LiveEventScreenInner() {
   const [termsGateVisible, setTermsGateVisible] = useState(false);
   const [ejection, setEjection] = useState<EjectionEvent | null>(null);
   const [warning, setWarning] = useState<WarningEvent | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const wsRef = useRef<WebSocket | null>(null);
   // Read inside ws.onmessage so the closure sees the current userId even
   // when profile loads/updates after the WebSocket is established.

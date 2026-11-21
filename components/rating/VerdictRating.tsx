@@ -3,6 +3,7 @@ import {
   View, TouchableOpacity, Text, Image, StyleSheet,
   Animated, Easing, Modal,
 } from 'react-native';
+import type { ViewInstance } from 'react-native';
 
 const WIG_IMAGE = require('../../assets/wig.png');
 
@@ -302,7 +303,7 @@ function VerdictButton({
   onDramatic: (type: 'kiss' | 'trash', x: number, y: number) => void;
 }) {
   const scale   = useRef(new Animated.Value(1)).current;
-  const viewRef = useRef<View>(null);
+  const viewRef = useRef<ViewInstance>(null);
 
   const handlePress = () => {
     scale.setValue(1);

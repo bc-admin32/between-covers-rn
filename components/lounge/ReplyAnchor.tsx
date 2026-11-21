@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from 'react';
-import { Animated, StyleSheet, type LayoutChangeEvent, type ScrollView } from 'react-native';
+import { Animated, StyleSheet, type LayoutChangeEvent, type ScrollViewInstance } from 'react-native';
 
 // Scroll-to-reply for the thread screens, used when they're opened from a
 // reply notification (?replyId=…). Once the replies are loaded and the target
@@ -23,7 +23,7 @@ export type ReplyAnchorController = {
 };
 
 export function useReplyAnchor(
-  scrollRef: RefObject<ScrollView | null>,
+  scrollRef: RefObject<ScrollViewInstance | null>,
   targetId: string | null,
   ready: boolean,
   replyIds: string[],

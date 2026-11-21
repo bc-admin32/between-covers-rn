@@ -32,7 +32,10 @@ export default function LegalDocumentScreen() {
   const router  = useRouter();
   const insets  = useSafeAreaInsets();
   const params  = useLocalSearchParams<{ doc?: string }>();
-  const webViewRef = useRef<WebView>(null);
+  // react-native-webview 14 types WebView as class WebView<P = undefined>
+  // with props WebViewProps & P; under TypeScript 6 that default collapses
+  // to never, so the extra-props generic is given explicitly.
+  const webViewRef = useRef<WebView<object>>(null);
 
   const doc = NORMALIZE[params.doc ?? ''] ?? params.doc ?? '';
   const url = DOC_URLS[doc];
@@ -63,7 +66,7 @@ export default function LegalDocumentScreen() {
           </TouchableOpacity>
         </View>
       ) : (
-        <WebView
+        <WebView<object>
           ref={webViewRef}
           source={{ uri: url }}
           originWhitelist={['*']}
