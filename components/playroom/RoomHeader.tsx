@@ -32,6 +32,7 @@ export default function RoomHeader({
   name,
   intro,
   monthKey = 'active',
+  showTheme = true,
   irisFrom,
   right,
   style,
@@ -40,6 +41,9 @@ export default function RoomHeader({
   intro: string;
   // Which month's name and theme to show (last month's rooms say so).
   monthKey?: 'active' | 'previous';
+  // false: the month name only, no theme (Newbies is the month's releases,
+  // not tied to its theme).
+  showTheme?: boolean;
   // Where Iris's chat was opened from, for her greeting (e.g. 'cozy/books').
   irisFrom: string;
   // An extra button left of Iris (Between the Sheets' catalog filter).
@@ -49,7 +53,9 @@ export default function RoomHeader({
 }) {
   const router = useRouter();
   const month = useMonthTheme(monthKey);
-  const themeLine = [monthNameFromLabel(month?.monthLabel), month?.themeTitle].filter(Boolean).join(' · ');
+  const themeLine = [monthNameFromLabel(month?.monthLabel), showTheme ? month?.themeTitle : undefined]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
     <View style={[styles.band, style]}>

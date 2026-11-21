@@ -32,9 +32,10 @@ export default function NewReleasesScreen() {
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<NewReleasesData | null>(null);
   const [loading, setLoading] = useState(true);
-  // PlayRoom months: the room header says "Newbies" with the month and theme
-  // of the month shown (it follows the Last Month / Current pill). `month`
-  // (YYYY-MM) opens a given month (last month, from the archive).
+  // PlayRoom months: the room header says "Newbies" with the name of the
+  // month shown, no theme (Newbies isn't tied to it). It follows the Last
+  // Month / Current pill. `month` (YYYY-MM) opens a given month (last month,
+  // from the archive).
   const params = useLocalSearchParams<{ month?: string }>();
   const playroom = usePlayroom();
   // PlayRoom: light status-bar icons over the plum strip and header. Classic
@@ -123,6 +124,7 @@ export default function NewReleasesScreen() {
               name="Newbies"
               intro={ROOM_INTROS.newbies}
               monthKey={data && !data.isCurrent ? 'previous' : 'active'}
+              showTheme={false}
               irisFrom="cozy/new-releases"
               style={{ marginHorizontal: -spacing.md, marginTop: -spacing.sm }}
               right={
