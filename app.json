@@ -8,15 +8,10 @@
     "icon": "./assets/icon.png",
     "scheme": "com.betweencovers.app",
     "userInterfaceStyle": "dark",
-    "jsEngine": "hermes",
     "splash": {
       "image": "./assets/splash.png",
       "resizeMode": "contain",
       "backgroundColor": "#E7AEB7"
-    },
-    "notification": {
-      "icon": "./assets/notification-icon.png",
-      "color": "#B83255"
     },
    "ios": {
       "supportsTablet": false,
@@ -96,6 +91,8 @@
         }
       ],
       "expo-video",
+      "expo-image",
+      "expo-web-browser",
       [
         "@siteed/audio-studio",
         {

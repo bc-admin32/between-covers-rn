@@ -579,7 +579,7 @@ export default function RoomScreen({
                 <VideoView
                   style={styles.video}
                   player={player}
-                  allowsFullscreen={false}
+                  fullscreenOptions={{ enable: false }}
                   nativeControls={false}
                 />
               ) : (
