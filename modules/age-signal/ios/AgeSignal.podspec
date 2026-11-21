@@ -6,9 +6,9 @@ Pod::Spec.new do |s|
   s.license        = 'UNLICENSED'
   s.author         = 'Between Covers'
   s.homepage       = 'https://betweencovers.app'
-  # The app's deployment target stays 16.4; the API itself is iOS 26+ and is
-  # guarded with #available in AgeSignalModule.swift.
-  s.platforms      = { :ios => '15.1' }
+  # Matches the app's deployment target (16.4, Expo SDK 56+ minimum); the
+  # API itself is iOS 26+ and is guarded with #available in AgeSignalModule.swift.
+  s.platforms      = { :ios => '16.4' }
   s.swift_version  = '5.9'
   s.source         = { git: '' }
   s.static_framework = true

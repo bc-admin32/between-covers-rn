@@ -23,7 +23,7 @@ unsupported region, `APP_NOT_OWNED` for a sideload, error, timeout) is
   `app.json`. Enable the **Declared Age Range** capability on the App ID in the
   Apple Developer portal and regenerate the App Store provisioning profile
   (`eas.json` sets `EXPO_NO_CAPABILITY_SYNC=1`, so EAS won't do it). Build with
-  Xcode 26.2+: `production-ios` pins `macos-sequoia-15.6-xcode-26.2`.
+  Xcode 26.2+ (`production-ios` pins `macos-tahoe-26.6-xcode-27.1` from SDK 58).
 - **Android:** the API only answers for apps installed from Google Play. To
   test, use a Play Console license tester and install from an internal
   testing track (license testers also bypass `APP_NOT_OWNED`).
