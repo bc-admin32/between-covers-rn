@@ -40,7 +40,7 @@
         "BC_ANALYTICS_PLATFORM": "ios"
       },
       "ios": {
-        "image": "macos-tahoe-26.6-xcode-27.1"
+        "image": "macos-tahoe-26.6-xcode-27.2"
       }
     },
     "production-google": {
