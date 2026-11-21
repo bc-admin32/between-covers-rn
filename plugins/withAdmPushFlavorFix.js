@@ -1,7 +1,17 @@
 const { withAppBuildGradle, withProjectBuildGradle } = require('expo/config-plugins');
 
 /**
- * GOOGLE PLAY VARIANT ONLY (RNIAP_VARIANT=play). Fixes:
+ * Resolves the "appstore" product-flavor dimension (googlePlay | amazon) that
+ * the local modules adm-push and age-signal declare, for the WHOLE project.
+ *
+ * Since the expo-iap migration, :app has no product flavors on ANY Android
+ * build (react-native-iap's plugin used to add them on the Amazon build), so
+ * both builds now use this plugin, with the store passed from app.config.js:
+ *   ['./plugins/withAdmPushFlavorFix', { appstore: 'googlePlay' | 'amazon' }]
+ * Default googlePlay. The history below is from when only the Google Play
+ * build needed it; the mechanism is unchanged.
+ *
+ * ORIGINAL NOTE — GOOGLE PLAY VARIANT ONLY (RNIAP_VARIANT=play). Fixes:
  *
  *   Could not resolve project :adm-push.
  *   The consumer was configured to find ... attribute
@@ -62,13 +72,21 @@ const { withAppBuildGradle, withProjectBuildGradle } = require('expo/config-plug
  * project.state.executed check below: apply directly if the subproject has
  * already finished evaluating, else fall back to afterEvaluate.
  */
-module.exports = function withAdmPushFlavorFix(config) {
+const STORES = ['googlePlay', 'amazon'];
+
+module.exports = function withAdmPushFlavorFix(config, props = {}) {
+  const appstore = props.appstore ?? 'googlePlay';
+  if (!STORES.includes(appstore)) {
+    throw new Error(`withAdmPushFlavorFix: appstore must be one of ${STORES.join(', ')} (got ${appstore})`);
+  }
+  const strategy = `missingDimensionStrategy "appstore", "${appstore}"`;
+
   config = withAppBuildGradle(config, (cfg) => {
-    const marker = 'missingDimensionStrategy "appstore", "googlePlay"';
-    if (!cfg.modResults.contents.includes(marker)) {
+    if (!cfg.modResults.contents.includes('missingDimensionStrategy "appstore"')) {
       cfg.modResults.contents = cfg.modResults.contents.replace(
         /defaultConfig\s*{/,
-        `defaultConfig {\n        ${marker}`,
+        `defaultConfig {
+        ${strategy}`,
       );
     }
     return cfg;
@@ -78,12 +96,11 @@ module.exports = function withAdmPushFlavorFix(config) {
     const marker = 'adm-push flavor fix: project-wide "appstore" strategy';
     if (!cfg.modResults.contents.includes(marker)) {
       cfg.modResults.contents += `
-// ${marker} (RNIAP_VARIANT=play only — see plugins/withAdmPushFlavorFix.js).
-// :app already gets its own strategy above, but any OTHER module that
-// transitively depends on adm-push (e.g. Expo's own :expo autolinking
-// module) needs the same resolution or hits the identical variant-ambiguity
-// error one module later. Apply it to every Android subproject so nothing
-// else surfaces this bug next.
+// ${marker} (${appstore}; see plugins/withAdmPushFlavorFix.js).
+// :app gets its own strategy above, but any OTHER module that transitively
+// depends on adm-push / age-signal (e.g. Expo's own :expo autolinking module)
+// needs the same resolution or hits the identical variant-ambiguity error one
+// module later. Apply it to every Android subproject.
 //
 // Guarded with project.state.executed: some subprojects are already
 // evaluated (by Expo's autolinking / RNGP setup) by the time this
@@ -95,7 +112,7 @@ subprojects { subproject ->
     if (subproject.plugins.hasPlugin('com.android.library') || subproject.plugins.hasPlugin('com.android.application')) {
       subproject.android {
         defaultConfig {
-          missingDimensionStrategy "appstore", "googlePlay"
+          ${strategy}
         }
       }
     }

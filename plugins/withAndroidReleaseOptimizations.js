@@ -35,7 +35,7 @@ const path = require('path');
  * protects the drawable resources those get bundled into so shrinkResources
  * can't strip them as apparently-unused.
  *
- * KEEP RULES (Amazon IAP): react-native-iap's Amazon flavor wraps the Amazon
+ * KEEP RULES (Amazon IAP): expo-iap's Amazon store (OpenIAP) wraps the Amazon
  * Appstore SDK (com.amazon.device.iap.**, com.amazon.device.drm.**), which
  * does its own internal reflection/callback dispatch (PurchasingListener
  * registration, receipt parsing) that R8 can't see either. Amazon's own docs
@@ -43,12 +43,12 @@ const path = require('path');
  * document this exact gap and specify the rule below verbatim — without it,
  * minified Amazon release builds are a documented crash-on-launch/crash on
  * first PurchasingService callback (matches a real world report of the exact
- * error react-native-iap's own RNIapAmazonModule throws when the listener
+ * error the old react-native-iap RNIapAmazonModule threw when the listener
  * silently fails to register: "IllegalStateException: You must register a
  * PurchasingListener before invoking this operation" —
  * https://github.com/dooboolab/react-native-iap/issues/1865). Only the
- * `amazon` flavor's classpath contains any com.amazon.** classes, so this
- * rule is a complete no-op on the googlePlay flavor (nothing to match).
+ * Amazon build's classpath contains any com.amazon.** classes, so this
+ * rule is a complete no-op on the Google Play build (nothing to match).
  */
 const KEEP_XML = `<?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools"

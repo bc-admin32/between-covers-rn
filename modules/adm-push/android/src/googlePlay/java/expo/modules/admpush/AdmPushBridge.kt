@@ -11,9 +11,7 @@ import android.content.Context
  * product flavor's compilation merges src/main + src/<flavor> together, so a
  * class declared in both would double-declare instead of one replacing the
  * other. Each flavor that needs a distinct implementation gets its own file
- * and src/main stays empty for this class. Same pattern react-native-iap uses
- * for RNIapActivityListener (src/amazon + src/play, no src/main copy) — see
- * plugins/withRNIapAmazonActivityListener.js.
+ * and src/main stays empty for this class.
  */
 object AdmPushBridge {
     fun isSupported(): Boolean = false

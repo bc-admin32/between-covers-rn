@@ -16,6 +16,8 @@ import {
   MONTHLY_PRODUCT_ID,
   ANNUAL_PRODUCT_ID,
   ALL_PRODUCT_IDS,
+  isMembershipPurchase,
+  membershipPlan,
   writeSubscription,
   safeFinishTransaction,
   priceLabelFor,
@@ -98,7 +100,7 @@ export default function HardPaywallScreen() {
 
   useEffect(() => {
     if (!currentPurchase) return;
-    if (!ALL_PRODUCT_IDS.includes(currentPurchase.productId)) return;
+    if (!isMembershipPurchase(currentPurchase)) return;
     if (finishingRef.current) return;
     finishingRef.current = true;
 
@@ -122,7 +124,7 @@ export default function HardPaywallScreen() {
 
         track('subscription_started', {
           platform: getResolvedPlatform(),
-          plan: currentPurchase.productId === ANNUAL_PRODUCT_ID ? 'annual' : 'monthly',
+          plan: membershipPlan(currentPurchase),
           trial: false,
         });
 
@@ -161,7 +163,7 @@ export default function HardPaywallScreen() {
     if (!currentPurchaseError) return;
     setPurchasing(false);
     const code = (currentPurchaseError as any).code;
-    if (code !== 'E_USER_CANCELLED' && code !== 'user_cancelled') {
+    if (code !== 'user-cancelled' && code !== 'E_USER_CANCELLED' && code !== 'user_cancelled') {
       showError('Purchase failed. Please try again.');
     }
   }, [currentPurchaseError]);
@@ -198,7 +200,8 @@ export default function HardPaywallScreen() {
     const isAmazon = getResolvedPlatform() === 'amazon';
     try {
       const purchases = await doRestorePurchases();
-      const active = purchases.find((p) => ALL_PRODUCT_IDS.includes(p.productId));
+      // Amazon restores can report the parent or the term SKU.
+      const active = purchases.find(isMembershipPurchase);
       if (active) {
         // Write the device-verified purchase back to the backend before
         // re-resolving, so a stale/missing record can self-heal.

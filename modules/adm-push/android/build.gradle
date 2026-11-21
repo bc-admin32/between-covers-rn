@@ -21,11 +21,9 @@ expoModule {
 android {
   namespace "expo.modules.admpush"
 
-  // Same dimension + flavor names as android/app/build.gradle (set by
-  // react-native-iap's config plugin, paymentProvider: "both" — verified
-  // against node_modules/react-native-iap/plugin/build/withIAP.js). Matching
-  // names means Gradle aligns this module's `amazon` variant to :app's
-  // `amazon` variant directly, no missingDimensionStrategy needed.
+  // :app has no product flavors (since the expo-iap migration); the variant
+  // used is picked project-wide by plugins/withAdmPushFlavorFix.js
+  // (missingDimensionStrategy "appstore" → googlePlay or amazon, per build).
   flavorDimensions "appstore"
   productFlavors {
     googlePlay { dimension "appstore" }

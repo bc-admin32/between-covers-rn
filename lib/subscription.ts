@@ -16,13 +16,45 @@ export const MONTHLY_PRODUCT_ID = 'com.betweencovers.app.membership.monthly';
 export const ANNUAL_PRODUCT_ID = 'com.betweencovers.app.membership.annual';
 export const ALL_PRODUCT_IDS = [MONTHLY_PRODUCT_ID, ANNUAL_PRODUCT_ID];
 
+// Amazon: the IDs above are the PARENT SKUs (what the paywall requests, as on
+// the other stores). Each parent has one term SKU; receipts carry the term
+// (OpenIAP: currentPlanId), and a restore can report the parent as productId.
+// The backend always gets the term SKU for Amazon.
+export const AMAZON_TERM_SKU: Record<string, string> = {
+  [MONTHLY_PRODUCT_ID]: 'com.betweencovers.app.membership.monthly.term',
+  [ANNUAL_PRODUCT_ID]: 'com.betweencovers.app.membership.annual.term',
+};
+const AMAZON_TERM_SKUS = Object.values(AMAZON_TERM_SKU);
+
+const purchaseSkus = (p: ShimPurchase): string[] =>
+  [p.productId, p.currentPlanId].filter((s): s is string => !!s);
+
+// A membership purchase from any store: productId OR currentPlanId is one of
+// our parent IDs or an Amazon term SKU.
+export function isMembershipPurchase(p: ShimPurchase): boolean {
+  return purchaseSkus(p).some((s) => ALL_PRODUCT_IDS.includes(s) || AMAZON_TERM_SKUS.includes(s));
+}
+
+export function membershipPlan(p: ShimPurchase): 'annual' | 'monthly' {
+  const annual = [ANNUAL_PRODUCT_ID, AMAZON_TERM_SKU[ANNUAL_PRODUCT_ID]];
+  return purchaseSkus(p).some((s) => annual.includes(s)) ? 'annual' : 'monthly';
+}
+
+// Amazon productId for the backend: the term SKU (currentPlanId ?? productId),
+// mapped from the parent when the receipt only names the parent.
+function amazonTermSku(p: ShimPurchase): string {
+  const candidates = [p.currentPlanId, p.productId].filter((s): s is string => !!s);
+  for (const s of candidates) if (AMAZON_TERM_SKUS.includes(s)) return s;
+  for (const s of candidates) if (AMAZON_TERM_SKU[s]) return AMAZON_TERM_SKU[s];
+  return p.currentPlanId ?? p.productId;
+}
+
 // ── Canonical catalog prices (display strings) ──────────────────────────────
 // Fallback headline prices, keyed by product id. Used when the store's own
-// price is unusable — on Amazon, getSubscriptions normalizes auto-renew
-// subscription SKUs to the literal string "0.0" because Amazon's native
-// Product.getPrice() returns null/empty for them (see toShimSubscription /
-// react-native-iap fillProductsWithAdditionalData). These MUST track the prices
-// configured in the store consoles.
+// price is unusable — Amazon's parent subscription SKUs report no usable
+// price (react-native-iap normalized it to the literal "0.0"; expo-iap may
+// report it empty). These MUST track the prices configured in the store
+// consoles.
 export const PRODUCT_DISPLAY_PRICE: Record<string, string> = {
   [MONTHLY_PRODUCT_ID]: '$9.99',
   [ANNUAL_PRODUCT_ID]: '$89.99',
@@ -81,8 +113,14 @@ export async function writeSubscription(purchase: ShimPurchase): Promise<boolean
   if (!idToken) return false;
 
   const platform = getResolvedPlatform();
+  // Backend contract (subscriptionWrite), required per store:
+  //   android: productId, platform, purchaseToken
+  //   amazon:  productId (term SKU), platform, receiptId, amazonUserId
+  //   ios:     productId, platform, transactionId, originalPurchaseDate, isTrial
+  // A missing Google/Amazon field makes the backend fall back to an
+  // unverified ("Legacy write") record, so those are checked before sending.
   const body: Record<string, unknown> = {
-    productId: purchase.productId,
+    productId: platform === 'amazon' ? amazonTermSku(purchase) : purchase.productId,
     // Amazon receipts have no transactionId; fall back to the receiptId
     // (carried as purchaseToken) so the backend always gets a non-empty id.
     transactionId: purchase.transactionId || purchase.purchaseToken || '',
@@ -100,26 +138,29 @@ export async function writeSubscription(purchase: ShimPurchase): Promise<boolean
     // Verification Service (verifyReceiptId/user/{userId}/receiptId/{receiptId}).
     // Without the receiptId there's nothing to verify, so don't claim success.
     //
-    // BACKEND DEPENDENCY: subscriptionWrite (AWS Lambda) must accept + verify
-    // these Amazon fields (receiptId / amazonUserId / transactionReceipt) and
-    // record the subscription. Until it does, this write will not grant
-    // entitlement even though the payload is now correct.
+    // subscriptionWrite verifies these with Amazon RVS ("Verified Amazon sub"
+    // in its CloudWatch log); transactionReceipt and originalPurchaseDate are
+    // extra fields, kept as before.
     const receiptId = purchase.purchaseToken;
     if (!receiptId) return false;
     body.receiptId = receiptId;
     body.purchaseToken = receiptId;
-    const amazonUserId = purchase.amazonUserId ?? (purchase as any).userIdAmazon;
-    if (amazonUserId) body.amazonUserId = amazonUserId;
-    const receipt = purchase.transactionReceipt ?? (purchase as any).transactionReceipt;
-    if (receipt) body.transactionReceipt = receipt;
+    // Required for verification (Amazon RVS is addressed by userId +
+    // receiptId); without it the write would be unverified.
+    if (!purchase.amazonUserId) return false;
+    body.amazonUserId = purchase.amazonUserId;
+    if (purchase.transactionReceipt) body.transactionReceipt = purchase.transactionReceipt;
     body.originalPurchaseDate = purchase.transactionDate
       ? new Date(purchase.transactionDate).toISOString()
       : new Date().toISOString();
   } else {
-    // iOS: preserve the existing payload shape (no purchaseToken).
+    // iOS: no purchaseToken. originalPurchaseDate is this transaction's
+    // purchase date (as before). isTrial: only from an introductory free-trial
+    // offer, which BC doesn't use (its trial is app-side), so normally false.
     body.originalPurchaseDate = purchase.transactionDate
       ? new Date(purchase.transactionDate).toISOString()
       : new Date().toISOString();
+    body.isTrial = purchase.isTrial === true;
   }
 
   try {
@@ -190,7 +231,7 @@ export async function reconcileAndroidPurchases(): Promise<boolean> {
     await ensureConnection();
     const purchases = await restorePurchases();
     const active = purchases.find(
-      (p) => ALL_PRODUCT_IDS.includes(p.productId) && !!p.purchaseToken,
+      (p) => isMembershipPurchase(p) && !!p.purchaseToken,
     );
     if (!active) return false;
     return await writeSubscription(active);
@@ -230,7 +271,7 @@ export async function reconcileAmazonPurchases(): Promise<boolean> {
     await ensureConnection();
     const purchases = await restorePurchases();
     const active = purchases.find(
-      (p) => ALL_PRODUCT_IDS.includes(p.productId) && !!p.purchaseToken,
+      (p) => isMembershipPurchase(p) && !!p.purchaseToken,
     );
     if (!active) return false;
     return await writeSubscription(active);

@@ -71,13 +71,6 @@
       ],
       "expo-secure-store",
       "expo-apple-authentication",
-      [
-        "react-native-iap",
-        {
-          "paymentProvider": "both"
-        }
-      ],
-      "./plugins/withRNIapAmazonActivityListener",
       "expo-build-properties",
       "expo-video",
       "expo-image",
@@ -120,7 +113,6 @@
         }
       ],
       "./plugins/withAdmApiKey",
-      "./plugins/withAmazonIapAuthKey",
       "./plugins/withAndroidReleaseOptimizations",
       "./withNoCameraFeatures"
     ],

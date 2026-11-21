@@ -18,9 +18,7 @@
  * reverted in f85027f): expo-modules-autolinking 3.0.24's Gradle plugin joins
  * that list into one `--exclude "a b c"` argument, which matches no package.
  *
- * Runs before eas-pre-install-iap-variant.js, which re-reads package.json from
- * disk and writes the whole object back, so this key is kept. Locally nothing
- * runs this, so dev builds keep the dev client.
+ * Locally nothing runs this, so dev builds keep the dev client.
  */
 const fs = require('fs');
 const path = require('path');

@@ -2,19 +2,21 @@ const { withDangerousMod } = require('expo/config-plugins');
 const fs = require('fs');
 const path = require('path');
 
-// Lands ADM's api_key.txt in the Amazon flavor's assets at prebuild so the
-// Amazon Device Messaging SDK can authenticate on Fire OS.
+// Lands ADM's api_key.txt in the app's assets at prebuild so the Amazon Device
+// Messaging SDK can authenticate on Fire OS.
 //
-// Flavor-scoped to `src/amazon` (the amazon product flavor created by the
-// react-native-iap config plugin) → ONLY the Amazon APK includes the file. The
+// Amazon build only: app.config.js includes this plugin only when
+// BC_ANDROID_STORE=amazon, so ONLY the Amazon APK includes the file. The
 // Google Play AAB and the FCM/expo-notifications path are untouched.
+//
+// Written to src/main/assets: since the expo-iap migration :app has no product
+// flavors, so the old src/amazon/assets (the :app amazon flavor that
+// react-native-iap's config plugin created) is no longer part of any build.
 //
 // Tolerant by design: if ./adm/api_key.txt is absent (e.g. this prep wiring is
 // committed before the real key is dropped in), it warns and skips rather than
 // failing prebuild/EAS. Drop the real key at ./adm/api_key.txt and it activates
-// automatically on the next Amazon build. Note: the key only authenticates the
-// SDK — Fire push won't deliver until the deferred ADM registration module
-// exists (see the NOTE in lib/pushNotifications.ts).
+// automatically on the next Amazon build.
 module.exports = function withAdmApiKey(config) {
   return withDangerousMod(config, [
     'android',
@@ -29,7 +31,7 @@ module.exports = function withAdmApiKey(config) {
       }
       const destDir = path.join(
         cfg.modRequest.platformProjectRoot, // android/
-        'app', 'src', 'amazon', 'assets'
+        'app', 'src', 'main', 'assets'
       );
       fs.mkdirSync(destDir, { recursive: true });
       fs.copyFileSync(src, path.join(destDir, 'api_key.txt'));
