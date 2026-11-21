@@ -291,20 +291,46 @@ function isTermsError(err: unknown): boolean {
 // A player becomes a keeper when it plays, and stays one until it's released.
 // So one silent clip, played once at volume 0 and kept for the whole voice
 // session, keeps the session on; it's released after the mic has stopped.
-// Returns the release function, or null if it couldn't start (voice still
-// works, just with the bug).
+//
+// It plays BEFORE the mic starts, and the mic waits for it to finish (capped
+// at KEEP_ALIVE_WAIT_MS): on build 81 it played right after the mic started,
+// i.e. while audio-studio was bringing up its echo-cancelled (VoiceChat)
+// input, and Iris's first reply then sounded off and broke up (her own voice
+// was heard as the user talking over her), ending in a failed turn. Started
+// first, audio-studio configures PlayAndRecord/VoiceChat afterwards with no
+// expo-audio playback in flight. 48 kHz, so no low-rate clip is ever on the
+// playback path.
+//
+// Resolves the release function, or null if it couldn't start (voice still
+// works, just with the session bug).
 const KEEP_ALIVE_MS = 200;
+const KEEP_ALIVE_RATE = 48_000;
+const KEEP_ALIVE_WAIT_MS = 1_000;
 
-function startIosSessionKeepAlive(): (() => void) | null {
+async function startIosSessionKeepAlive(): Promise<(() => void) | null> {
   if (Platform.OS !== 'ios') return null;
   const file = new File(Paths.cache, `iris-keepalive-${Date.now()}.wav`);
   try {
     // 16-bit mono PCM silence (all zero bytes).
-    file.writeSync(buildWav([new Uint8Array((SAMPLE_RATE * KEEP_ALIVE_MS / 1000) * 2)]));
+    const samples = (KEEP_ALIVE_RATE * KEEP_ALIVE_MS) / 1000;
+    file.writeSync(buildWav([new Uint8Array(samples * 2)], KEEP_ALIVE_RATE));
     const player = createAudioPlayer({ uri: file.uri }, { keepAudioSessionActive: true });
     player.volume = 0;
-    player.play();
-    breadcrumb('voice: session keep-alive started');
+
+    let finished = false;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(() => { sub.remove(); resolve(); }, KEEP_ALIVE_WAIT_MS);
+      const sub = player.addListener('playbackStatusUpdate', (status) => {
+        if (!status.didJustFinish) return;
+        finished = true;
+        clearTimeout(timer);
+        sub.remove();
+        resolve();
+      });
+      player.play();
+    });
+    breadcrumb(`voice: session keep-alive started (${finished ? 'finished' : 'wait capped'})`);
+
     return () => {
       breadcrumb('voice: session keep-alive released');
       try { player.remove(); } catch {}
@@ -804,8 +830,8 @@ export function useIrisVoiceLoop(opts: Options) {
     // 'background' (Android has no 'inactive'). iOS reports its permission
     // alert as 'inactive', which is ignored here anyway.
     let permissionPending = false;
-    // iOS session keep-alive (see startIosSessionKeepAlive); started once the
-    // mic is running, released after it stops.
+    // iOS session keep-alive (see startIosSessionKeepAlive); started just
+    // before the mic, released after the mic stops.
     let releaseKeepAlive: (() => void) | null = null;
     const appStateSub = AppState.addEventListener('change', (state) => {
       if (state !== 'background') return;
@@ -835,6 +861,15 @@ export function useIrisVoiceLoop(opts: Options) {
           setPhase('idle');
           return;
         }
+        // iOS: the session keep-alive plays (and finishes) before the mic
+        // starts; see startIosSessionKeepAlive.
+        const keepAlive = await startIosSessionKeepAlive();
+        if (cancelled) {
+          // Voice mode was left meanwhile; cleanup has already run.
+          keepAlive?.();
+          return;
+        }
+        releaseKeepAlive = keepAlive;
         breadcrumb('voice: startRecording');
         stats.startRecording = 'pending';
         await startRecording({
@@ -861,7 +896,6 @@ export function useIrisVoiceLoop(opts: Options) {
           stopRecording().catch(() => {});
           return;
         }
-        releaseKeepAlive = startIosSessionKeepAlive();
         listen();
       } catch (e) {
         if (stats.startRecording === 'pending') {
