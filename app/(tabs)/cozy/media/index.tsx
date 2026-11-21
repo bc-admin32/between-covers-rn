@@ -672,7 +672,7 @@ const styles = StyleSheet.create({
   pickHeading: { fontSize: 22, fontFamily: 'Cormorant_700Bold_Italic', color: '#0F2A48', marginBottom: 12, paddingHorizontal: spacing.xs },
   pickLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#A9C0D4', marginBottom: 4, paddingHorizontal: spacing.xs },
   pickLine: { fontSize: 14, fontStyle: 'italic', color: '#6A5969', lineHeight: 20, marginBottom: 12, paddingHorizontal: spacing.xs },
-  sheetOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,42,72,0.55)', zIndex: 40 },
+  sheetOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,42,72,0.55)', zIndex: 40 },
   sheet: { position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: '#F1F4F8', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', zIndex: 50 },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: 'rgba(15,42,72,0.15)', alignSelf: 'center', marginTop: 12, marginBottom: 4 },
   sheetClose: { position: 'absolute', top: 16, right: 16, width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(15,42,72,0.08)', alignItems: 'center', justifyContent: 'center' },

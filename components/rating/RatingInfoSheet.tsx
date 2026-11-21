@@ -51,7 +51,7 @@ export default function RatingInfoSheet({ open, onClose }: Props) {
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.3)',
     zIndex: 40,
   },

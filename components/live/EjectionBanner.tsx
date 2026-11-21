@@ -80,7 +80,7 @@ export default function EjectionBanner({ ejection, onDismiss }: Props) {
 const styles = StyleSheet.create({
   // ── interrupt (IRIS_LIVE) ──
   interruptOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 42, 72, 0.85)',
     alignItems: 'center',
     justifyContent: 'center',

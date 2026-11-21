@@ -963,7 +963,7 @@ const styles = StyleSheet.create({
 
   // ── Reveal overlay (Sketch the Scene) ──
   revealOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15, 42, 72, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',

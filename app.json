@@ -8,15 +8,11 @@
     "icon": "./assets/icon.png",
     "scheme": "com.betweencovers.app",
     "userInterfaceStyle": "dark",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#E7AEB7"
-    },
    "ios": {
       "supportsTablet": false,
       "buildNumber": "8",
       "bundleIdentifier": "com.betweencovers.app",
+      "deploymentTarget": "16.4",
       "usesAppleSignIn": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -82,17 +78,20 @@
         }
       ],
       "./plugins/withRNIapAmazonActivityListener",
-      [
-        "expo-build-properties",
-        {
-          "ios": {
-            "deploymentTarget": "16.4"
-          }
-        }
-      ],
+      "expo-build-properties",
       "expo-video",
       "expo-image",
       "expo-web-browser",
+      "expo-asset",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#E7AEB7"
+        }
+      ],
+      "expo-status-bar",
       [
         "@siteed/audio-studio",
         {

@@ -12,7 +12,7 @@ export default function OnboardingLayout() {
           black flash. */}
       <Image
         source={{ uri: BG }}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
         contentFit="cover"
       />
       <Stack

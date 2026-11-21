@@ -536,7 +536,7 @@ const styles = StyleSheet.create({
   emptyTitle: { fontSize: 26, fontWeight: '600', fontStyle: 'italic', color: '#0F2A48' },
   emptySubtitle: { fontSize: 15, fontStyle: 'italic', color: '#6A5969' },
   emptyText: { fontSize: 14, color: '#4A4A4A', fontWeight: '300', textAlign: 'center', lineHeight: 22 },
-  modalOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,42,72,0.4)', zIndex: 40 },
+  modalOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,42,72,0.4)', zIndex: 40 },
   modalContainer: { position: 'absolute', bottom: 0, left: 0, right: 0, zIndex: 50 },
   modalSheet: { backgroundColor: '#fff', borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '85%', shadowColor: '#0F2A48', shadowOffset: { width: 0, height: -8 }, shadowOpacity: 0.15, shadowRadius: 40, elevation: 10 },
   sheetHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: '#e0d8cc', alignSelf: 'center', marginTop: 12 },

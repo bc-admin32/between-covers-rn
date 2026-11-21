@@ -99,7 +99,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   webView:        { flex: 1, backgroundColor: '#F0EDE4' },
-  loadingOverlay: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0EDE4' },
+  loadingOverlay: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0EDE4' },
   center:         { flex: 1, alignItems: 'center', justifyContent: 'center', gap: spacing.md, paddingHorizontal: spacing.xl },
   errorText:      { fontSize: 14, color: '#9c8f7e', textAlign: 'center' },
   goBackText:     { fontSize: 13, color: '#6B9AB8', textDecorationLine: 'underline' },

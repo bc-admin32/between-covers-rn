@@ -257,7 +257,7 @@ function RoomTile({ room, onEnter }: { room: LiveRoom; onEnter: () => void }) {
 
 const styles = StyleSheet.create({
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(15,42,72,0.4)',
   },
   sheet: {

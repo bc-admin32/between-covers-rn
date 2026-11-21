@@ -1004,7 +1004,7 @@ const styles = StyleSheet.create({
   photoThumbnailDim: { opacity: 0.35 },
   photoUploadingBg: { backgroundColor: '#f0ede4' },
   photoUploadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(15,42,72,0.18)',

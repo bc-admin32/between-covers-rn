@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
   },
   skipText: { color: 'rgba(255,255,255,0.8)', fontSize: 10, letterSpacing: 0.4 },
   trialOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.75)',
     borderRadius: 20,
     alignItems: 'center',
@@ -663,7 +663,7 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: 'rgba(255,255,255,0.45)',
   },
-  bioPromptOverlay: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(15,42,72,0.5)' },
+  bioPromptOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,42,72,0.5)' },
   bioPromptSheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,
     backgroundColor: '#FDFAF6',

@@ -86,7 +86,7 @@ export function ReplyAnchor({ replyId, anchor, children }: {
 
 const styles = StyleSheet.create({
   highlight: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderRadius: 14,
     backgroundColor: 'rgba(184, 50, 85, 0.14)',
   },

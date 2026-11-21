@@ -197,7 +197,7 @@ export default function ReportMessageSheet({ visible, target, onClose, onToast }
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
     backgroundColor: '#FDFAF6',
     borderTopLeftRadius: 24,
@@ -286,7 +286,7 @@ const styles = StyleSheet.create({
 
   // ── First-run tutorial overlay ──
   tutorialOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: 'rgba(0,0,0,0.5)',
     alignItems: 'center',
     justifyContent: 'center',
