@@ -80,6 +80,12 @@ async function takeReturnTo(): Promise<string | null> {
   return href?.startsWith('/') ? href : null;
 }
 
+// /profile or anything under it (/profile/account?section=…), with or
+// without the (tabs) group.
+function isProfileHref(href: string): boolean {
+  return /^\/(\(tabs\)\/)?profile(\/|\?|#|$)/.test(href);
+}
+
 // Replaces router.replace(normalizeRoute(nextRoute)) at the points where an
 // authenticated user enters the app (redirect.tsx, onboarding L3Nam). When the
 // destination is Home and a guest gate stored a return-to, land on Home and
@@ -97,9 +103,12 @@ export async function landAfterAuth(router: Router, nextRoute: string): Promise<
   } catch {}
 
   if (target.startsWith('/(tabs)/home')) {
+    // takeReturnTo clears the saved screen either way. The Profile tab (a
+    // guest tapping it, or a Profile screen opened by link) isn't returned
+    // to: a new member lands on Home after onboarding.
     const returnTo = await takeReturnTo();
     router.replace(target as any);
-    if (returnTo) setTimeout(() => router.push(returnTo as any), 0);
+    if (returnTo && !isProfileHref(returnTo)) setTimeout(() => router.push(returnTo as any), 0);
     return;
   }
   router.replace(target as any);
