@@ -28,6 +28,8 @@ import {
 import { normalizeRoute } from '../../lib/routes';
 import { track } from '../../lib/analytics';
 import { getFreshIdToken } from '../../lib/auth';
+import { signOut } from '../../lib/signout';
+import { guestEntryRoute } from '../../lib/guest';
 
 const TERMS_URL   = 'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/terms-of-use.html';
 const PRIVACY_URL = 'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/privacy-policy.html';
@@ -60,6 +62,7 @@ export default function HardPaywallScreen() {
   const [loading, setLoading] = useState(true);
   const [purchasing, setPurchasing] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'annual' | 'monthly'>('annual');
   const finishingRef = useRef(false);
@@ -188,7 +191,7 @@ export default function HardPaywallScreen() {
   };
 
   const handlePurchase = async () => {
-    if (purchasing || restoring) return;
+    if (purchasing || restoring || signingOut) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setPurchasing(true);
     const sku = selectedPlan === 'annual' ? ANNUAL_PRODUCT_ID : MONTHLY_PRODUCT_ID;
@@ -208,7 +211,7 @@ export default function HardPaywallScreen() {
   };
 
   const handleRestore = async () => {
-    if (purchasing || restoring) return;
+    if (purchasing || restoring || signingOut) return;
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setRestoring(true);
     const isAmazon = getResolvedPlatform() === 'amazon';
@@ -269,6 +272,21 @@ export default function HardPaywallScreen() {
       showError('Restore failed. Please try again.');
     } finally {
       setRestoring(false);
+    }
+  };
+
+  // Trial-ended paywall only: the one way out for a session that can't
+  // subscribe (e.g. a deleted account). Full sign-out (revokes and wipes the
+  // tokens, Face ID preference and per-user data), then the age gate or
+  // guest Home, the same as launch with a dead session.
+  const handleSignOut = async () => {
+    if (signingOut || purchasing || restoring) return;
+    setSigningOut(true);
+    try {
+      await signOut({ force: true });
+      router.replace((await guestEntryRoute()) as any);
+    } catch {
+      setSigningOut(false);
     }
   };
 
@@ -379,8 +397,24 @@ export default function HardPaywallScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* Trial-ended paywall only (the day-6 route has Maybe Later). */}
+        {!isTrialDay6 && (
+          <TouchableOpacity
+            onPress={handleSignOut}
+            disabled={signingOut || purchasing || restoring}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+          >
+            {signingOut ? (
+              <ActivityIndicator color="#C4A882" size="small" style={styles.signOutSpinner} />
+            ) : (
+              <Text style={styles.signOutText}>Sign out</Text>
+            )}
+          </TouchableOpacity>
+        )}
+
         {/* Day-6 route only: the member is still on the trial, so they can
-            go back to Home. The trial-ended paywall keeps no exit. */}
+            go back to Home. */}
         {isTrialDay6 && (
           <TouchableOpacity onPress={leaveToHome} activeOpacity={0.7} accessibilityRole="button">
             <Text style={styles.maybeLaterText}>Maybe Later</Text>
@@ -498,6 +532,16 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: 'rgba(196,168,130,0.7)',
     textAlign: 'center',
+  },
+  signOutText: {
+    fontSize: 12,
+    color: 'rgba(196,168,130,0.7)',
+    textDecorationLine: 'underline',
+    paddingVertical: 8,
+    marginTop: 8,
+  },
+  signOutSpinner: {
+    marginTop: 8,
   },
   maybeLaterText: {
     fontSize: 14,
