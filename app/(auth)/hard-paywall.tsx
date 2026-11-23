@@ -8,7 +8,7 @@ import {
   ActivityIndicator,
   Linking,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
 import * as Haptics from 'expo-haptics';
 import { useIAP, restorePurchases as doRestorePurchases, getResolvedPlatform } from '../../lib/iap-shim';
@@ -34,8 +34,19 @@ const PRIVACY_URL = 'https://betweencovers-legal-documents.s3.us-east-1.amazonaw
 
 export default function HardPaywallScreen() {
   const router = useRouter();
+  // source=trial_day6: opened early from the day-6 card on Home ("Continue My
+  // Membership") while the member is still on the trial. Otherwise the
+  // backend sent them here because the trial (or membership) has ended.
+  const { source } = useLocalSearchParams<{ source?: string }>();
+  const isTrialDay6 = source === 'trial_day6';
   // Black page: light status-bar icons.
   useLightStatusBarWhileFocused();
+
+  // Day-6 route only: leaving goes back to Home (the member is still entitled).
+  const leaveToHome = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/(tabs)/home' as any);
+  };
   const {
     connected,
     subscriptions,
@@ -54,7 +65,7 @@ export default function HardPaywallScreen() {
   const finishingRef = useRef(false);
 
   useEffect(() => {
-    track('paywall_shown', { type: 'hard', source: 'trial_end' });
+    track('paywall_shown', { type: 'hard', source: isTrialDay6 ? 'trial_day6' : 'trial_end' });
   }, []);
 
   useEffect(() => {
@@ -89,6 +100,9 @@ export default function HardPaywallScreen() {
       await reconcileAmazonPurchases();
       if (cancelled) return;
       // Authoritative fallback: clear the paywall from backend entitlement state.
+      // Not on the day-6 route: a trial member is entitled, so this would
+      // close the paywall they just chose to open.
+      if (isTrialDay6) return;
       const next = await resolveEntitlementRoute();
       if (cancelled || !next || isPaywallRoute(next)) return;
       router.replace(normalizeRoute(next) as any);
@@ -232,7 +246,8 @@ export default function HardPaywallScreen() {
       // (or have failed with E_UNKNOWN, which the shim degrades to an empty
       // result) even though the subscription is persisted in DynamoDB from the
       // original purchase — fall back to backend entitlement before giving up.
-      if (isAmazon) {
+      // Not on the day-6 route: the trial alone makes the backend say entitled.
+      if (isAmazon && !isTrialDay6) {
         const next = await resolveEntitlementRoute();
         if (next && !isPaywallRoute(next)) {
           router.replace(normalizeRoute(next) as any);
@@ -243,8 +258,8 @@ export default function HardPaywallScreen() {
     } catch {
       // The store restore threw. On Amazon, fall back to backend entitlement so
       // a failed live query can't block a user whose subscription is already
-      // recorded server-side.
-      if (isAmazon) {
+      // recorded server-side. (Not on the day-6 route, as above.)
+      if (isAmazon && !isTrialDay6) {
         const next = await resolveEntitlementRoute().catch(() => null);
         if (next && !isPaywallRoute(next)) {
           router.replace(normalizeRoute(next) as any);
@@ -274,7 +289,10 @@ export default function HardPaywallScreen() {
       <Text style={styles.headline}>Continue your experience.</Text>
 
       <Text style={styles.body}>
-        Your free trial has come to an end—but you don't have to leave.{'\n'}
+        {isTrialDay6
+          ? 'Your 7-day trial is almost over, and we’d love for you to stay! Let’s keep the connection going.'
+          : 'Your 7-day trial has ended, but we hope you’ll stay! Let’s keep the connection going.'}
+        {'\n'}
         Stay connected to the stories, the space, and everything you've found here.
       </Text>
 
@@ -330,11 +348,12 @@ export default function HardPaywallScreen() {
           {purchasing ? (
             <ActivityIndicator color="#FDFAF6" />
           ) : (
-            <Text style={styles.primaryBtnText}>Choose your plan</Text>
+            <Text style={styles.primaryBtnText}>Continue My Membership</Text>
           )}
         </TouchableOpacity>
 
-        <Text style={styles.microcopy}>Instant access. Cancel anytime.</Text>
+        <Text style={styles.microcopy}>Enjoy uninterrupted access. Cancel anytime.</Text>
+        <Text style={styles.microcopy}>Renews automatically at your selected plan’s price until canceled.</Text>
 
         <TouchableOpacity
           onPress={handleRestore}
@@ -359,6 +378,14 @@ export default function HardPaywallScreen() {
             <Text style={styles.legalLinkText}>Privacy Policy</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Day-6 route only: the member is still on the trial, so they can
+            go back to Home. The trial-ended paywall keeps no exit. */}
+        {isTrialDay6 && (
+          <TouchableOpacity onPress={leaveToHome} activeOpacity={0.7} accessibilityRole="button">
+            <Text style={styles.maybeLaterText}>Maybe Later</Text>
+          </TouchableOpacity>
+        )}
       </View>
     </ScrollView>
   );
@@ -471,6 +498,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: 'rgba(196,168,130,0.7)',
     textAlign: 'center',
+  },
+  maybeLaterText: {
+    fontSize: 14,
+    color: 'rgba(196,168,130,0.85)',
+    textDecorationLine: 'underline',
+    paddingVertical: 8,
+    marginTop: 8,
   },
   restoreText: {
     fontSize: 14,

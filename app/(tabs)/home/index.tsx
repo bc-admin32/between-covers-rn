@@ -1,8 +1,8 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, Text, Image, TouchableOpacity, StyleSheet,
-  ActivityIndicator, ImageBackground, Animated, Easing, Linking, Modal,
-  AccessibilityInfo, Platform,
+  ActivityIndicator, ImageBackground, Animated, Easing, Modal,
+  AccessibilityInfo,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -324,14 +324,12 @@ export default function HomeScreen() {
     setIsTrialDay6(false);
   };
 
-  // Deep-link to the platform's subscription-management screen. The old handler
-  // used an iOS-only `itms-apps://` scheme, so on Android openURL rejected and
-  // the swallowed .catch made the button do nothing.
-  const handleManageTrial = () => {
-    const url = Platform.OS === 'ios'
-      ? 'https://apps.apple.com/account/subscriptions'
-      : 'https://play.google.com/store/account/subscriptions?sku=com.betweencovers.app.membership.monthly&package=com.betweencovers.app';
-    Linking.openURL(url).catch(() => {});
+  // Day 6: open the in-app paywall early, while the member is still on the
+  // trial. The card closes first, so coming back from the paywall lands on
+  // Home with the daily Iris avatar.
+  const continueMembership = () => {
+    dismissTrialOverlay();
+    router.push('/(auth)/hard-paywall?source=trial_day6' as any);
   };
 
   const dismissBiometricPrompt = async () => {
@@ -448,25 +446,6 @@ export default function HomeScreen() {
                       <Text style={styles.skipText}>skip</Text>
                     </TouchableOpacity>
                   )}
-                  {showTrialOverlay && (
-                    <View style={styles.trialOverlay}>
-                      <TouchableOpacity
-                        style={styles.trialBtn}
-                        onPress={handleManageTrial}
-                      >
-                        <Text style={styles.trialBtnText}>Manage trial</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.trialBtn, styles.trialBtnSecondary]}
-                        onPress={() => { if (!requireAccount('feedback')) setFeedbackOpen(true); }}
-                      >
-                        <Text style={[styles.trialBtnText, styles.trialBtnTextSecondary]} numberOfLines={1}>Share feedback</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity style={styles.trialDismiss} onPress={dismissTrialOverlay}>
-                        <Text style={styles.trialDismissText}>Dismiss</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
                 </View>
               ) : watched ? (
                 <TouchableOpacity
@@ -504,6 +483,43 @@ export default function HomeScreen() {
 
         </View>
       </View>
+
+      {/* Day 6 of the trial: shown after the day-6 Iris video ends or is
+          skipped. A plain view, not a Modal, so the feedback form (a Modal)
+          can open on top of it. */}
+      {showTrialOverlay && (
+        <View style={styles.trialScrim}>
+          <View style={styles.trialCard} accessibilityViewIsModal>
+            <Text style={styles.trialTitle} accessibilityRole="header">We Hope You’ll Stay!</Text>
+            <Text style={styles.trialBody}>
+              Your 7-day trial is almost over, and we’d love for you to stay! Let’s keep the connection going.
+            </Text>
+            <TouchableOpacity
+              style={styles.trialPrimary}
+              onPress={continueMembership}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Text style={styles.trialPrimaryText}>Continue My Membership</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.trialSecondary}
+              onPress={() => { if (!requireAccount('feedback')) setFeedbackOpen(true); }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+            >
+              <Text style={styles.trialSecondaryText}>Share Feedback</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.trialLater}
+              onPress={dismissTrialOverlay}
+              accessibilityRole="button"
+            >
+              <Text style={styles.trialLaterText}>Maybe Later</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
     </ImageBackground>
   );
 }
@@ -624,45 +640,51 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   skipText: { color: 'rgba(255,255,255,0.8)', fontSize: 10, letterSpacing: 0.4 },
-  trialOverlay: {
+  trialScrim: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: 'rgba(0,0,0,0.75)',
-    borderRadius: 20,
+    backgroundColor: 'rgba(0,0,0,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
-    padding: 14,
-    paddingTop: 24,
+    paddingHorizontal: spacing.lg,
+    zIndex: 10,
+    elevation: 10,
   },
-  trialBtn: {
+  // Day-6 card layout (dark card, solid then outlined button, plain text
+  // link) in the colors the day-6 overlay already used.
+  trialCard: {
     width: '100%',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 999,
+    maxWidth: 420,
+    backgroundColor: 'rgba(0,0,0,0.75)',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.sm,
+    alignItems: 'center',
+    gap: spacing.md,
+  },
+  trialTitle: { fontSize: 18, fontWeight: '700', color: '#fff', textAlign: 'center' },
+  trialBody: { fontSize: 15, color: 'rgba(255,255,255,0.85)', lineHeight: 22, textAlign: 'center' },
+  trialPrimary: {
+    alignSelf: 'stretch',
+    paddingVertical: 15,
+    borderRadius: 12,
     backgroundColor: '#B83255',
     alignItems: 'center',
   },
-  trialBtnSecondary: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
+  trialPrimaryText: { fontSize: 15, fontWeight: '700', color: '#fff' },
+  trialSecondary: {
+    alignSelf: 'stretch',
+    paddingVertical: 15,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.3)',
-    paddingVertical: 12,
+    alignItems: 'center',
   },
-  trialBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  trialBtnTextSecondary: {
-    color: 'rgba(255,255,255,0.85)',
-  },
-  trialDismiss: {
-    paddingVertical: 4,
-  },
-  trialDismissText: {
-    fontSize: 10,
-    color: 'rgba(255,255,255,0.45)',
-  },
+  trialSecondaryText: { fontSize: 15, fontWeight: '400', color: 'rgba(255,255,255,0.85)' },
+  trialLater: { paddingVertical: spacing.sm, paddingHorizontal: spacing.md },
+  trialLaterText: { fontSize: 13, color: 'rgba(255,255,255,0.45)' },
   bioPromptOverlay: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(15,42,72,0.5)' },
   bioPromptSheet: {
     position: 'absolute', bottom: 0, left: 0, right: 0,

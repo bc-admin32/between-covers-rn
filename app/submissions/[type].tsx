@@ -25,8 +25,11 @@ function parseHttpStatus(err: unknown): number | null {
 type Profile = {
   email?: string;
   displayName?: string;
-  subscriptionStatus?: 'active' | 'trialing' | 'past_due' | 'canceled' | null;
+  // BC's 7-day trial: status 'trial' with trialEndDate (no subscriptionEndDate).
+  // Paid: 'active' with subscriptionEndDate.
+  subscriptionStatus?: 'active' | 'trial' | 'trialing' | 'past_due' | 'canceled' | null;
   subscriptionEndDate?: string | null;
+  trialEndDate?: string | null;
   isStaff?: boolean;
 };
 
@@ -35,15 +38,21 @@ const WHY_LOVE_MAX = 500;
 const WHY_FEATURED_MAX = 1000;
 
 function hasEntitlementSignal(p: Profile): boolean {
-  return 'isStaff' in p || 'subscriptionStatus' in p || 'subscriptionEndDate' in p;
+  return 'isStaff' in p || 'subscriptionStatus' in p || 'subscriptionEndDate' in p || 'trialEndDate' in p;
+}
+
+function isFutureDate(v: string | null | undefined): boolean {
+  if (!v) return false;
+  const t = new Date(v).getTime();
+  return Number.isFinite(t) && t > Date.now();
 }
 
 function isEntitled(p: Profile): boolean {
   if (p.isStaff === true) return true;
+  // BC's own trial, until trialEndDate.
+  if (p.subscriptionStatus === 'trial') return isFutureDate(p.trialEndDate);
   if (p.subscriptionStatus !== 'active' && p.subscriptionStatus !== 'trialing') return false;
-  if (!p.subscriptionEndDate) return false;
-  const t = new Date(p.subscriptionEndDate).getTime();
-  return Number.isFinite(t) && t > Date.now();
+  return isFutureDate(p.subscriptionEndDate);
 }
 
 function isValidUrl(v: string): boolean {
@@ -347,7 +356,7 @@ function SubmissionFormInner() {
         <View style={[styles.centered, { flex: 1, paddingHorizontal: spacing.xl }]}>
           <Text style={styles.gateTitle}>For members</Text>
           <Text style={styles.gateBody}>
-            Submissions are open to active members. Your free trial includes this — start it from the home screen.
+            We want to hear what you think! Sharing is open to active members. Join us and be part of the conversation.
           </Text>
           <TouchableOpacity
             style={styles.primaryButton}
