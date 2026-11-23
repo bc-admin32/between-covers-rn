@@ -13,12 +13,16 @@ const BARGE_IN_MULTIPLIER = 3;     // interrupting Iris needs this much more tha
 const MIN_BARGE_IN_RMS = 0.08;
 const SPEECH_START_MS = 150;       // loud this long before a turn starts
 const BARGE_IN_MS = 200;           // loud this long before Iris is interrupted
-const END_SILENCE_MS = 1000;       // quiet this long ends the turn
+const END_SILENCE_MS = 1000;       // quiet this long ends the turn (Android; iOS waits longer, see IOS_SPEECH_TUNING)
+// A turn with less speech than this so far ("So… um…") waits
+// shortTurnEndSilenceMs instead, so a hesitant opening isn't sent on its own.
+export const SHORT_TURN_SPEECH_MS = 1000;
 export const MAX_TURN_MS = 60_000;
 const PREROLL_MS = 500;            // audio kept from just before speech / interrupt
 const TRAILING_SILENCE_KEPT_MS = 250; // of the end-of-turn silence, only this much is uploaded
 // Upper bounds of the mid-turn pause buckets (pauses the speaker carried on
-// after). Anything reaching END_SILENCE_MS ends the turn instead.
+// after). On Android anything reaching END_SILENCE_MS ends the turn instead;
+// iOS pauses of 1000 ms or more aren't bucketed (only longestPauseMs).
 export const PAUSE_BUCKET_LIMITS_MS = [300, 500, 700, END_SILENCE_MS] as const;
 
 export function base64ToBytes(b64: string): Uint8Array {
@@ -117,26 +121,42 @@ export type TurnInfo = {
 };
 
 // What counts as talking: the louder of a fixed minimum and a multiple of the
-// measured room noise.
+// measured room noise. Once the user is talking, a chunk only counts as
+// silence below the release level: the louder of releaseMultiplier × that
+// threshold and RELEASE_NOISE_FLOOR_MULTIPLIER × the room noise, so quiet word
+// endings don't start the end-of-turn clock.
 export type SpeechThresholdTuning = {
   minSpeechRms: number;
   noiseFloorMultiplier: number;
+  releaseMultiplier: number;      // 1 = no hysteresis
+  endSilenceMs: number;           // quiet this long ends the turn
+  shortTurnEndSilenceMs: number;  // same, while the turn has < SHORT_TURN_SPEECH_MS of speech
 };
 
+const RELEASE_NOISE_FLOOR_MULTIPLIER = 1.5;
+
 // Android (and the default): tuned with the voice-call mic source, which
-// applies gain control.
+// applies gain control. Unchanged: no hysteresis, 1 s wait for every turn.
 export const DEFAULT_SPEECH_TUNING: SpeechThresholdTuning = {
   minSpeechRms: MIN_SPEECH_RMS,
   noiseFloorMultiplier: NOISE_FLOOR_MULTIPLIER,
+  releaseMultiplier: 1,
+  endSilenceMs: END_SILENCE_MS,
+  shortTurnEndSilenceMs: END_SILENCE_MS,
 };
 
 // iOS: the raw iPhone mic (no gain control) can stay under Android's 0.02 at
 // arm's length, so start lower and let the threshold follow the room noise.
 // Starts at 0.012 (the initial floor of 0.004 × 3) and settles at 3× the
-// measured floor, never below 0.006.
+// measured floor, never below 0.006. Without gain control, word endings and
+// soft syllables also dip under the threshold mid-sentence, so iOS uses
+// hysteresis and waits longer before ending a turn.
 export const IOS_SPEECH_TUNING: SpeechThresholdTuning = {
   minSpeechRms: 0.006,
   noiseFloorMultiplier: 3,
+  releaseMultiplier: 0.6,
+  endSilenceMs: 1400,
+  shortTurnEndSilenceMs: 1800,
 };
 
 export type TurnDetectorDiagnostics = {
@@ -156,6 +176,7 @@ export class TurnDetector {
   private turn: Uint8Array[] = [];
   private turnMs = 0;
   private speaking = false; // user has started talking in this turn
+  private speechMs = 0;     // audio at or above the release level in this turn
   private loudMs = 0;
   private silenceMs = 0;
   private noiseFloor = 0.004;
@@ -174,6 +195,15 @@ export class TurnDetector {
 
   private speechThreshold(): number {
     return Math.max(this.tuning.minSpeechRms, this.noiseFloor * this.tuning.noiseFloorMultiplier);
+  }
+
+  // Below this, a chunk inside a turn counts as silence.
+  private releaseThreshold(speechRms: number): number {
+    return Math.max(speechRms * this.tuning.releaseMultiplier, this.noiseFloor * RELEASE_NOISE_FLOOR_MULTIPLIER);
+  }
+
+  private endSilenceMs(): number {
+    return this.speechMs < SHORT_TURN_SPEECH_MS ? this.tuning.shortTurnEndSilenceMs : this.tuning.endSilenceMs;
   }
 
   // Read-only snapshot for voice-session diagnostics.
@@ -198,6 +228,7 @@ export class TurnDetector {
     this.turn = [];
     this.turnMs = 0;
     this.speaking = false;
+    this.speechMs = 0;
     this.loudMs = 0;
     this.silenceMs = 0;
   }
@@ -217,8 +248,9 @@ export class TurnDetector {
       // Keep the ~0.5s that triggered the interrupt as the start of the turn.
       const kept = this.preroll;
       const keptMs = this.prerollMs;
+      const loudMs = this.loudMs;
       this.setMode('listening');
-      this.startTurn(kept, keptMs);
+      this.startTurn(kept, keptMs, loudMs);
       return { type: 'bargeIn' };
     }
 
@@ -229,7 +261,7 @@ export class TurnDetector {
         this.loudMs += ms;
         this.longestLoudMs = Math.max(this.longestLoudMs, this.loudMs);
         if (this.loudMs >= SPEECH_START_MS) {
-          this.startTurn(this.preroll, this.prerollMs);
+          this.startTurn(this.preroll, this.prerollMs, this.loudMs);
           return { type: 'speechStart' };
         }
       } else {
@@ -241,14 +273,16 @@ export class TurnDetector {
 
     this.turn.push(bytes);
     this.turnMs += ms;
-    if (rms < speechRms) {
+    if (rms < this.releaseThreshold(speechRms)) {
       this.silenceMs += ms;
     } else {
       if (this.silenceMs > 0) this.recordPause(this.silenceMs);
       this.silenceMs = 0;
+      this.speechMs += ms;
     }
-    if (this.silenceMs >= END_SILENCE_MS || this.turnMs >= MAX_TURN_MS) {
-      const endedBy = this.silenceMs >= END_SILENCE_MS ? 'silence' : 'maxLength';
+    const silenceEnds = this.silenceMs >= this.endSilenceMs();
+    if (silenceEnds || this.turnMs >= MAX_TURN_MS) {
+      const endedBy = silenceEnds ? 'silence' : 'maxLength';
       const silenceWaitMs = this.silenceMs;
       const { chunks, trimmedMs } = trimTrailingSilence(this.turn, silenceWaitMs);
       const info: TurnInfo = {
@@ -271,12 +305,14 @@ export class TurnDetector {
     this.longestPauseMs = Math.max(this.longestPauseMs, ms);
   }
 
-  private startTurn(chunks: Uint8Array[], ms: number): void {
+  // speechMs: the loud run that started the turn counts as speech.
+  private startTurn(chunks: Uint8Array[], ms: number, speechMs: number): void {
     this.turn = [...chunks];
     this.turnMs = ms;
     this.preroll = [];
     this.prerollMs = 0;
     this.speaking = true;
+    this.speechMs = speechMs;
     this.silenceMs = 0;
     this.loudMs = 0;
     this.pauses = PAUSE_BUCKET_LIMITS_MS.map(() => 0);
