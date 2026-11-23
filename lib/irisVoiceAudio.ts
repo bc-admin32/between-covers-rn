@@ -134,6 +134,10 @@ export type SpeechThresholdTuning = {
 };
 
 const RELEASE_NOISE_FLOOR_MULTIPLIER = 1.5;
+// Soft audio (between the release level and the threshold) is held as speech
+// only this long in a row. Past it the whole soft run counts as silence, so
+// steady room noise in that band can't hold a turn open.
+export const SOFT_HOLD_MS = 500;
 
 // Android (and the default): tuned with the voice-call mic source, which
 // applies gain control. Unchanged: no hysteresis, 1 s wait for every turn.
@@ -176,7 +180,8 @@ export class TurnDetector {
   private turn: Uint8Array[] = [];
   private turnMs = 0;
   private speaking = false; // user has started talking in this turn
-  private speechMs = 0;     // audio at or above the release level in this turn
+  private speechMs = 0;     // audio at or above the threshold in this turn
+  private softMs = 0;       // current run between the release level and the threshold
   private loudMs = 0;
   private silenceMs = 0;
   private noiseFloor = 0.004;
@@ -229,6 +234,7 @@ export class TurnDetector {
     this.turnMs = 0;
     this.speaking = false;
     this.speechMs = 0;
+    this.softMs = 0;
     this.loudMs = 0;
     this.silenceMs = 0;
   }
@@ -273,12 +279,24 @@ export class TurnDetector {
 
     this.turn.push(bytes);
     this.turnMs += ms;
-    if (rms < this.releaseThreshold(speechRms)) {
-      this.silenceMs += ms;
-    } else {
-      if (this.silenceMs > 0) this.recordPause(this.silenceMs);
-      this.silenceMs = 0;
+    if (rms >= speechRms) {
+      // Talking.
+      this.endPause();
+      this.softMs = 0;
       this.speechMs += ms;
+    } else if (rms >= this.releaseThreshold(speechRms)) {
+      // Soft: a word ending or soft syllable is held as speech (the silence
+      // clock is frozen), but a run past SOFT_HOLD_MS is noise and all of it
+      // counts as silence.
+      const before = this.softMs;
+      this.softMs += ms;
+      if (before < SOFT_HOLD_MS && this.softMs >= SOFT_HOLD_MS) this.silenceMs += this.softMs;
+      else if (before >= SOFT_HOLD_MS) this.silenceMs += ms;
+    } else {
+      // Quiet. A short soft run just before it was the end of a word.
+      if (this.softMs > 0 && this.softMs < SOFT_HOLD_MS) this.endPause();
+      this.softMs = 0;
+      this.silenceMs += ms;
     }
     const silenceEnds = this.silenceMs >= this.endSilenceMs();
     if (silenceEnds || this.turnMs >= MAX_TURN_MS) {
@@ -299,6 +317,12 @@ export class TurnDetector {
     return null;
   }
 
+  // The speaker carried on: count the quiet run as a mid-turn pause.
+  private endPause(): void {
+    if (this.silenceMs > 0) this.recordPause(this.silenceMs);
+    this.silenceMs = 0;
+  }
+
   private recordPause(ms: number): void {
     const bucket = PAUSE_BUCKET_LIMITS_MS.findIndex((limit) => ms < limit);
     if (bucket !== -1) this.pauses[bucket]++;
@@ -313,6 +337,7 @@ export class TurnDetector {
     this.prerollMs = 0;
     this.speaking = true;
     this.speechMs = speechMs;
+    this.softMs = 0;
     this.silenceMs = 0;
     this.loudMs = 0;
     this.pauses = PAUSE_BUCKET_LIMITS_MS.map(() => 0);
