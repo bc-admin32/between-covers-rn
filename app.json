@@ -114,7 +114,8 @@
       ],
       "./plugins/withAdmApiKey",
       "./plugins/withAndroidReleaseOptimizations",
-      "./withNoCameraFeatures"
+      "./withNoCameraFeatures",
+      "./plugins/withOptionalHardwareFeatures"
     ],
     "experiments": {
       "typedRoutes": true
