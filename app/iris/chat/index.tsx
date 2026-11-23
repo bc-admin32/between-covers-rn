@@ -18,7 +18,7 @@ import { needsIrisVoiceTerms } from '../../../lib/irisVoiceTerms';
 import IrisVoiceTermsModal from '../../../components/iris/IrisVoiceTermsModal';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
 import { usePlayroom } from '../../../lib/playroomPage';
-import { normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
+import { addSessionBooks, normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
 import { VOICE_CAP_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
 
@@ -152,6 +152,20 @@ export default function IrisChatScreen() {
   // Weekly voice cap hit: voice stays off until the chat is opened again.
   // Screen state only; nothing is saved on the device.
   const [voiceLocked, setVoiceLocked] = useState(false);
+  // Voice mode's book tray: every book Iris recommended this voice session,
+  // newest first. Kept here (not in the voice session) so it survives the
+  // trip to a book page and back. Cleared when voice is started fresh.
+  const [voiceBooks, setVoiceBooks] = useState<IrisBook[]>([]);
+  // A tray book was tapped: voice is left for the book page (mic off there)
+  // and comes back when the chat is focused again.
+  const resumeVoiceRef = useRef(false);
+
+  // Starting voice from the toggle or the terms sheet: a new tray.
+  const startVoiceFresh = (trail: string) => {
+    setVoiceBooks([]);
+    startBreadcrumbs(trail);
+    setMode('voice');
+  };
 
   // Back in text mode the message list remounts; jump to the newest bubbles.
   useEffect(() => {
@@ -167,6 +181,18 @@ export default function IrisChatScreen() {
         setVoiceTermsVisible(true);
       }
     }, [])
+  );
+
+  // Back from a book opened from the voice tray: return to voice, with the
+  // same tray and session, unless voice got locked (weekly cap) meanwhile.
+  useFocusEffect(
+    useCallback(() => {
+      if (!resumeVoiceRef.current) return;
+      resumeVoiceRef.current = false;
+      if (voiceLocked) return;
+      startBreadcrumbs('voice: resume after book');
+      setMode('voice');
+    }, [voiceLocked])
   );
 
   // The one gate for voice mode, whatever screen the chat was opened from.
@@ -191,10 +217,7 @@ export default function IrisChatScreen() {
     setCheckingVoice(true);
     try {
       if (await needsIrisVoiceTerms()) setVoiceTermsVisible(true);
-      else {
-        startBreadcrumbs('voice: toggle on');
-        setMode('voice');
-      }
+      else startVoiceFresh('voice: toggle on');
     } catch {
       // Couldn't read the profile: show the sheet; accepting works either way.
       setVoiceTermsVisible(true);
@@ -348,8 +371,7 @@ export default function IrisChatScreen() {
         visible={voiceTermsVisible}
         onAccept={() => {
           setVoiceTermsVisible(false);
-          startBreadcrumbs('voice: terms accepted');
-          setMode('voice');
+          startVoiceFresh('voice: terms accepted');
         }}
         onCancel={() => setVoiceTermsVisible(false)}
         onOpenDocument={openVoiceTermsDocument}
@@ -371,10 +393,14 @@ export default function IrisChatScreen() {
                   { id: `user-${t}`, role: 'user', text: transcript },
                   { id: `iris-${t}`, role: 'iris', text: reply, books },
                 ]);
+                setVoiceBooks((prev) => addSessionBooks(prev, books));
               }}
+              books={voiceBooks}
               // Leave voice first: opening a screen over this one isn't
               // leaving the app, so the mic would keep running underneath.
+              // Voice comes back when the chat is focused again.
               onOpenBook={(book) => {
+                resumeVoiceRef.current = true;
                 setMode('text');
                 openBook(book);
               }}

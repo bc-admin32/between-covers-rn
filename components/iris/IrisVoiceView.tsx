@@ -5,10 +5,11 @@ import {
 import { spacing } from '../../lib/theme';
 import { breadcrumb } from '../../lib/crashCapture';
 import type { VoiceErrorKind, VoicePhase } from './useIrisVoiceLoop';
-import { IrisBookList } from './IrisBookCard';
+import IrisBookCard from './IrisBookCard';
 import type { IrisBook } from '../../lib/irisBooks';
 
 const CIRCLE = 168;
+const TRAY_HEIGHT = 84;
 // 512×512, already framed for a circle (face centred, head and shoulders in).
 // Transparent background, so the light blue circle shows behind her.
 const AVATAR = require('../../assets/images/iris-voice-avatar.png');
@@ -30,7 +31,7 @@ type Props = {
   phase: VoicePhase;
   level: Animated.Value; // 0–1, Iris's playback level
   replyText: string | null; // shown when a reply came back without audio
-  books: IrisBook[]; // recommended in the latest reply; cards under the face
+  books: IrisBook[]; // every book recommended this session, newest first (the tray)
   onOpenBook: (book: IrisBook) => void;
   error: VoiceErrorKind | null;
   onPressCircle: () => void;
@@ -100,43 +101,63 @@ export default function IrisVoiceView({ phase, level, replyText, books, onOpenBo
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.stage}>
-        {phase === 'speaking' && <Animated.View pointerEvents="none" style={[styles.glow, speakingGlow]} />}
-        {phase === 'thinking' && <Animated.View pointerEvents="none" style={[styles.glow, thinkingGlow]} />}
-        <Pressable
-          onPress={onPressCircle}
-          style={styles.circle}
-          accessibilityRole="button"
-          accessibilityLabel={A11Y_LABELS[phase]}
-          accessibilityState={{ busy: phase === 'thinking' }}
-        >
-          <Image source={AVATAR} style={styles.avatar} resizeMode="cover" accessibilityIgnoresInvertColors />
-        </Pressable>
+    <View style={styles.screen}>
+      <View style={styles.container}>
+        <View style={styles.stage}>
+          {phase === 'speaking' && <Animated.View pointerEvents="none" style={[styles.glow, speakingGlow]} />}
+          {phase === 'thinking' && <Animated.View pointerEvents="none" style={[styles.glow, thinkingGlow]} />}
+          <Pressable
+            onPress={onPressCircle}
+            style={styles.circle}
+            accessibilityRole="button"
+            accessibilityLabel={A11Y_LABELS[phase]}
+            accessibilityState={{ busy: phase === 'thinking' }}
+          >
+            <Image source={AVATAR} style={styles.avatar} resizeMode="cover" accessibilityIgnoresInvertColors />
+          </Pressable>
+        </View>
+
+        <View style={styles.below}>
+          {error ? (
+            <View style={styles.errorBox} accessibilityLiveRegion="polite">
+              <Text style={styles.errorText}>{ERROR_TEXT[error]}</Text>
+              {error === 'mic' && (
+                <Text style={styles.settingsLink} onPress={() => Linking.openSettings()} suppressHighlighting>
+                  Open Settings
+                </Text>
+              )}
+            </View>
+          ) : replyText ? (
+            <ScrollView style={styles.replyScroll} contentContainerStyle={styles.replyContent} showsVerticalScrollIndicator={false}>
+              <Text style={styles.replyText} selectable>{replyText}</Text>
+            </ScrollView>
+          ) : null}
+        </View>
       </View>
 
-      <View style={styles.below}>
-        {error ? (
-          <View style={styles.errorBox} accessibilityLiveRegion="polite">
-            <Text style={styles.errorText}>{ERROR_TEXT[error]}</Text>
-            {error === 'mic' && (
-              <Text style={styles.settingsLink} onPress={() => Linking.openSettings()} suppressHighlighting>
-                Open Settings
-              </Text>
-            )}
-          </View>
-        ) : replyText || books.length > 0 ? (
-          <ScrollView style={styles.replyScroll} contentContainerStyle={styles.replyContent} showsVerticalScrollIndicator={false}>
-            {!!replyText && <Text style={styles.replyText} selectable>{replyText}</Text>}
-            <IrisBookList books={books} onPress={onOpenBook} />
+      {/* Every book Iris recommended this session, newest first, pinned at
+          the bottom. The slot is always there, so the face doesn't move when
+          the first book arrives. Errors and the reply text don't hide it. */}
+      <View style={styles.traySlot}>
+        {books.length > 0 && (
+          <ScrollView
+            horizontal
+            contentContainerStyle={styles.trayContent}
+            showsHorizontalScrollIndicator={false}
+            accessibilityLabel="Books Iris recommended"
+          >
+            {books.map((b) => (
+              <IrisBookCard key={b.workId} book={b} onPress={onOpenBook} style={styles.trayCard} />
+            ))}
           </ScrollView>
-        ) : null}
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  screen: { flex: 1 },
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
   stage: { width: CIRCLE * 1.6, height: CIRCLE * 1.6, alignItems: 'center', justifyContent: 'center' },
   glow: {
@@ -159,4 +180,8 @@ const styles = StyleSheet.create({
   replyScroll: { width: '100%' },
   replyContent: { paddingHorizontal: spacing.sm },
   replyText: { textAlign: 'center', fontSize: 15, color: '#1a1a1a', lineHeight: 22, fontWeight: '300' },
+  // One row of cards: cover 66 + card padding and border.
+  traySlot: { height: TRAY_HEIGHT, marginTop: spacing.sm, justifyContent: 'center' },
+  trayContent: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  trayCard: { width: 260 },
 });

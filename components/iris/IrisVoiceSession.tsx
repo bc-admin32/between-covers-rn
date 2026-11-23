@@ -15,14 +15,18 @@ type Props = {
   openingMessage: string;
   onSessionId: (id: string) => void;
   onTurn: (turn: { transcript: string; reply: string; books: IrisBook[] }) => void;
-  // A recommended book's card was tapped (the screen leaves voice first).
+  // Every book Iris recommended this voice session, newest first. Held by the
+  // chat screen (fed from onTurn) so it outlasts this component.
+  books: IrisBook[];
+  // A book in the tray was tapped (the screen leaves voice first, then comes
+  // back to it after the book page).
   onOpenBook: (book: IrisBook) => void;
   onTermsRequired: () => void;
   onBackground: () => void;
   onVoiceLimitReached: (goodbye: string | null) => void;
 };
 
-export default function IrisVoiceSession({ paddingBottom, onOpenBook, ...loopOpts }: Props) {
+export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, ...loopOpts }: Props) {
   const voice = useIrisVoiceLoop({ ...loopOpts, active: true });
 
   return (
@@ -31,7 +35,7 @@ export default function IrisVoiceSession({ paddingBottom, onOpenBook, ...loopOpt
         phase={voice.phase}
         level={voice.level}
         replyText={voice.replyText}
-        books={voice.replyBooks}
+        books={books}
         onOpenBook={onOpenBook}
         error={voice.error}
         onPressCircle={voice.interrupt}

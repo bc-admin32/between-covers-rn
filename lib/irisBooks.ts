@@ -16,6 +16,10 @@ export type IrisBook = {
 
 export const MAX_IRIS_BOOKS = 3;
 
+// Voice mode keeps every book Iris recommends during the session in a tray
+// under her face, up to this many.
+export const MAX_SESSION_BOOKS = 10;
+
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 // Whatever the backend sent → at most MAX_IRIS_BOOKS well-formed books.
@@ -37,4 +41,21 @@ export function normalizeIrisBooks(raw: unknown): IrisBook[] {
     if (out.length === MAX_IRIS_BOOKS) break;
   }
   return out;
+}
+
+// The voice session's tray after a reply recommends `incoming` (already
+// normalized): newest first, so the reply's books go to the front in reply
+// order. A book already in the tray moves to the front instead of appearing
+// twice. Oldest books drop off past `max`. Returns `tray` itself when there
+// is nothing new.
+export function addSessionBooks(tray: IrisBook[], incoming: IrisBook[], max: number = MAX_SESSION_BOOKS): IrisBook[] {
+  if (incoming.length === 0) return tray;
+  const seen = new Set<string>();
+  const front: IrisBook[] = [];
+  for (const b of incoming) {
+    if (seen.has(b.workId)) continue;
+    seen.add(b.workId);
+    front.push(b);
+  }
+  return [...front, ...tray.filter((b) => !seen.has(b.workId))].slice(0, max);
 }

@@ -1,17 +1,21 @@
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { CaretRight } from '../icons';
 import { spacing, radius } from '../../lib/theme';
 import type { IrisBook } from '../../lib/irisBooks';
 
 // One book Iris recommended: a compact row (cover, title, author, chevron)
-// under her reply in text chat and under her face in voice mode. The screen
-// decides what a tap does (voice mode leaves voice first).
+// under her reply in text chat, and in the voice-mode tray (fixed width there,
+// via `style`). The screen decides what a tap does.
 
-export default function IrisBookCard({ book, onPress }: { book: IrisBook; onPress: (book: IrisBook) => void }) {
+export default function IrisBookCard({ book, onPress, style }: {
+  book: IrisBook;
+  onPress: (book: IrisBook) => void;
+  style?: StyleProp<ViewStyle>;
+}) {
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, style]}
       activeOpacity={0.85}
       onPress={() => onPress(book)}
       accessibilityRole="button"

@@ -361,9 +361,6 @@ export function useIrisVoiceLoop(opts: Options) {
 
   const [phase, setPhaseState] = useState<VoicePhase>('idle');
   const [replyText, setReplyText] = useState<string | null>(null);
-  // Books Iris recommended in the latest reply, shown as cards under her
-  // face until the next turn.
-  const [replyBooks, setReplyBooks] = useState<IrisBook[]>([]);
   const [error, setError] = useState<VoiceErrorKind | null>(null);
   const level = useRef(new Animated.Value(0)).current;
 
@@ -620,7 +617,6 @@ export function useIrisVoiceLoop(opts: Options) {
           if (line.sessionId) optsRef.current.onSessionId(line.sessionId);
           const books = normalizeIrisBooks(line.books);
           if (transcript && line.reply) optsRef.current.onTurn({ transcript, reply: line.reply, books });
-          if (isCurrent()) setReplyBooks(books);
           if (line.voiceLimitReached) {
             capGoodbyeRef.current = transcript && line.reply ? null : (line.reply ?? null);
             // Let the goodbye finish, then switch to text. Nothing playing
@@ -683,7 +679,6 @@ export function useIrisVoiceLoop(opts: Options) {
     armStuckWatch(gen, timing);
     setPhase('thinking');
     setReplyText(null);
-    setReplyBooks([]);
     const { sessionId, from, openingMessage } = optsRef.current;
 
     try {
@@ -745,7 +740,6 @@ export function useIrisVoiceLoop(opts: Options) {
         if (res.voiceLimitReached) endVoice();
         return;
       }
-      setReplyBooks(res.noSpeech ? [] : normalizeIrisBooks(res.books));
       if (res.voiceLimitReached && !res.noSpeech) {
         setError(null);
         if (res.audio) {
@@ -823,11 +817,9 @@ export function useIrisVoiceLoop(opts: Options) {
     if (ev.type === 'speechStart') {
       setError(null);
       setReplyText(null);
-      setReplyBooks([]);
     } else if (ev.type === 'bargeIn') {
       stopPlayback();
       setReplyText(null);
-      setReplyBooks([]);
       setPhase('listening');
     } else if (ev.type === 'turnEnd') {
       sendTurn(ev.chunks, ev.info);
@@ -843,7 +835,6 @@ export function useIrisVoiceLoop(opts: Options) {
     const stats = statsRef.current;
     setError(null);
     setReplyText(null);
-    setReplyBooks([]);
 
     // Leaving the app leaves voice mode, except for the mic permission dialog:
     // on Android it pauses the app, which React Native reports as
@@ -962,7 +953,6 @@ export function useIrisVoiceLoop(opts: Options) {
       });
       setPhase('idle');
       setReplyText(null);
-      setReplyBooks([]);
     };
     // onAudioStream is stable for the session; restart only on active.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -980,5 +970,5 @@ export function useIrisVoiceLoop(opts: Options) {
     else listen();
   }, [endVoice, listen, stopPlayback]);
 
-  return { phase, level, replyText, replyBooks, error, interrupt };
+  return { phase, level, replyText, error, interrupt };
 }
