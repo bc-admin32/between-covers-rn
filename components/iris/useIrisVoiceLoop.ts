@@ -64,8 +64,10 @@ type Options = {
   // mic permission dialog).
   onBackground: () => void;
   // The weekly voice cap was hit. Called once Iris's goodbye has played (or
-  // right away if there's nothing to play); the screen switches to text.
-  onVoiceLimitReached: () => void;
+  // right away if there's nothing to play, or it was cut off); the screen
+  // switches to text. goodbye: her goodbye text when it didn't reach the
+  // chat through onTurn (the reply had no transcript); otherwise null.
+  onVoiceLimitReached: (goodbye: string | null) => void;
 };
 
 class TimeoutError extends Error {}
@@ -417,6 +419,8 @@ export function useIrisVoiceLoop(opts: Options) {
   // voice_turn_stuck watchdog, one per turn. Cleared when the turn goes back
   // to listening.
   const stuckRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Weekly cap: Iris's goodbye text, when it didn't go to the chat as a turn.
+  const capGoodbyeRef = useRef<string | null>(null);
   const clearStuckWatch = useCallback(() => {
     if (stuckRef.current) clearTimeout(stuckRef.current);
     stuckRef.current = null;
@@ -436,7 +440,9 @@ export function useIrisVoiceLoop(opts: Options) {
   const endVoice = useCallback(() => {
     clearStuckWatch();
     breadcrumb('voice: limit reached, switching to text');
-    optsRef.current.onVoiceLimitReached();
+    const goodbye = capGoodbyeRef.current;
+    capGoodbyeRef.current = null;
+    optsRef.current.onVoiceLimitReached(goodbye);
   }, [clearStuckWatch]);
 
   const armStuckWatch = useCallback((gen: number, timing: TurnTiming) => {
@@ -616,6 +622,7 @@ export function useIrisVoiceLoop(opts: Options) {
           if (transcript && line.reply) optsRef.current.onTurn({ transcript, reply: line.reply, books });
           if (isCurrent()) setReplyBooks(books);
           if (line.voiceLimitReached) {
+            capGoodbyeRef.current = transcript && line.reply ? null : (line.reply ?? null);
             // Let the goodbye finish, then switch to text. Nothing playing
             // (no audio, already stopped, or voice mode left): switch now.
             if (rp && !rp.queue.isStopped && isCurrent()) {
@@ -728,9 +735,11 @@ export function useIrisVoiceLoop(opts: Options) {
       // voice mode (which unmounts this hook), so hand the session id and the
       // bubbles to the chat screen either way.
       if (res.sessionId) optsRef.current.onSessionId(res.sessionId);
-      if (!res.noSpeech && res.transcript && res.reply) {
-        optsRef.current.onTurn({ transcript: res.transcript, reply: res.reply, books: normalizeIrisBooks(res.books) });
+      const handedToChat = !res.noSpeech && !!res.transcript && !!res.reply;
+      if (handedToChat) {
+        optsRef.current.onTurn({ transcript: res.transcript!, reply: res.reply!, books: normalizeIrisBooks(res.books) });
       }
+      if (res.voiceLimitReached) capGoodbyeRef.current = handedToChat ? null : (res.reply ?? null);
       if (!isCurrent()) {
         sendTurnTiming(timing, 'abandoned');
         if (res.voiceLimitReached) endVoice();

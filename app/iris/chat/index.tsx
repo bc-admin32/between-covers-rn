@@ -19,6 +19,7 @@ import IrisVoiceTermsModal from '../../../components/iris/IrisVoiceTermsModal';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
 import { usePlayroom } from '../../../lib/playroomPage';
 import { normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
+import { VOICE_CAP_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
@@ -48,6 +49,9 @@ type Message = {
   text: string;
   // Iris replies: books she recommended, shown as cards under the bubble.
   books?: IrisBook[];
+  // Her goodbye when the weekly voice cap ended voice mode: shows
+  // VOICE_CAP_NOTICE under the bubble.
+  voiceCapNotice?: boolean;
 };
 
 function TypingIndicator() {
@@ -382,9 +386,14 @@ export default function IrisChatScreen() {
               // voice mode. The voice session decides what counts as leaving
               // (Android's permission dialog doesn't).
               onBackground={() => setMode('text')}
-              onVoiceLimitReached={() => {
+              // Iris's goodbye is her last message (added here if it never
+              // arrived as a turn), with the voice-cap line under it. No alert.
+              onVoiceLimitReached={(goodbye) => {
                 setVoiceLocked(true);
                 setMode('text');
+                setMessages((prev) => withVoiceCapNotice(prev, goodbye, (text) => ({
+                  id: `iris-${Date.now()}`, role: 'iris', text,
+                })));
               }}
             />
           </Suspense>
@@ -415,6 +424,7 @@ export default function IrisChatScreen() {
                 >
                   <Text style={styles.irisBubbleText}>{msg.text}</Text>
                 </Pressable>
+                {msg.voiceCapNotice && <Text style={[styles.errorText, styles.voiceCapNotice]}>{VOICE_CAP_NOTICE}</Text>}
                 <TouchableOpacity
                   style={styles.copyAffordance}
                   onPress={() => handleCopy(msg.id, msg.text)}
@@ -524,6 +534,8 @@ const styles = StyleSheet.create({
   typingBubble: { backgroundColor: '#fff', borderRadius: 18, borderBottomRightRadius: 4, padding: spacing.md, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },
   typingDots: { fontSize: 16, color: '#C4A882', letterSpacing: 4 },
   errorText: { textAlign: 'center', fontSize: 12, color: '#B09A7E', fontStyle: 'italic', marginTop: spacing.sm },
+  // The chat's muted line (errorText), right-aligned under Iris's bubble.
+  voiceCapNotice: { textAlign: 'right', marginTop: 0, paddingHorizontal: 4 },
   inputBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, paddingHorizontal: spacing.md, paddingTop: spacing.sm, borderTopWidth: 1, borderTopColor: 'rgba(15,42,72,0.06)', backgroundColor: '#F7F5F3' },
   input: { flex: 1, borderRadius: 999, paddingHorizontal: spacing.md, paddingVertical: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#D7E2E9', fontSize: 14, color: '#0F2A48', shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2 },
   sendButton: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#B83255', alignItems: 'center', justifyContent: 'center' },

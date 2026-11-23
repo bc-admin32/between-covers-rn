@@ -19,7 +19,7 @@ type Props = {
   onOpenBook: (book: IrisBook) => void;
   onTermsRequired: () => void;
   onBackground: () => void;
-  onVoiceLimitReached: () => void;
+  onVoiceLimitReached: (goodbye: string | null) => void;
 };
 
 export default function IrisVoiceSession({ paddingBottom, onOpenBook, ...loopOpts }: Props) {
