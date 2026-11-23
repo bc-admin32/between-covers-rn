@@ -12,6 +12,7 @@ import { landAfterAuth } from '../../lib/guest';
 import { saveRefreshToken } from '../../lib/auth';
 import { setSessionKnown } from '../../lib/useGuest';
 import { carryGuestPreferencesToAccount } from '../../lib/guestPreferences';
+import { claimLinkRetry, isLinkRetryError, parseAuthState } from '../../lib/authLinkRetry';
 
 const COGNITO_DOMAIN = 'https://auth.betweencovers.app';
 const CLIENT_ID = '4q0pjkqv3btdopk9n6q9ch776i';
@@ -96,6 +97,24 @@ export default function RedirectScreen() {
         const code = params.code as string;
 
         if (!code) {
+          // Account linking (lib/authLinkRetry): the sign-in that linked this
+          // identity fails with "Already found an entry for username"; on this
+          // deep-link path, hand the retry to the login screen. A failed retry
+          // shows the login screen's message; a second delivery of an error
+          // the other path is already retrying goes back to login quietly.
+          if (isLinkRetryError(params)) {
+            const { method, isRetry } = parseAuthState(params.state);
+            if (isRetry) {
+              router.replace('/(auth)/login?linkRetryFailed=1' as any);
+            } else if (method && claimLinkRetry()) {
+              router.replace(`/(auth)/login?linkRetry=${encodeURIComponent(method)}` as any);
+            } else if (router.canGoBack()) {
+              router.back();
+            } else {
+              router.replace('/(auth)/login' as any);
+            }
+            return;
+          }
           setErrorCode('REDIRECT_NO_CODE');
           return;
         }
@@ -232,8 +251,10 @@ export default function RedirectScreen() {
           // URL regardless of whether WebBrowser or Linking delivered it, so
           // method is deterministic on both paths. params.method kept as a
           // legacy fallback.
+          // ":retry" (account-link retry) is stripped, so method stays
+          // google / apple / amazon.
           const method =
-            (params.state as string | undefined) ??
+            parseAuthState(params.state).method ??
             (params.method as string | undefined) ??
             'unknown';
           const attr = await getAttribution();

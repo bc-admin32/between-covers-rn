@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator, Platform, BackHandler } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -16,13 +16,25 @@ import { hasSession } from '../../lib/api';
 import { getFreshIdToken } from '../../lib/auth';
 import { carryGuestPreferencesToAccount } from '../../lib/guestPreferences';
 import type { GateReason } from '../../lib/useGuest';
+import {
+  type SocialProvider,
+  LINK_RETRY_FAILED_MESSAGE,
+  buildAuthState,
+  claimLinkRetry,
+  isLinkRetryError,
+  methodForProvider,
+  parseAuthState,
+  providerForMethod,
+  resetLinkRetry,
+  stateFromUrl,
+} from '../../lib/authLinkRetry';
 
 const COGNITO_DOMAIN = 'https://auth.betweencovers.app';
 const CLIENT_ID = '4q0pjkqv3btdopk9n6q9ch776i';
 const REDIRECT_URI = 'com.betweencovers.app://redirect';
 const API_BASE = 'https://api.betweencovers.app';
 
-function buildCognitoUrl(provider: 'Google' | 'LoginWithAmazon' | 'SignInWithApple', method: string) {
+function buildCognitoUrl(provider: SocialProvider, state: string) {
   const params = new URLSearchParams({
     client_id: CLIENT_ID,
     response_type: 'code',
@@ -34,7 +46,8 @@ function buildCognitoUrl(provider: 'Google' | 'LoginWithAmazon' | 'SignInWithApp
     // whether the WebBrowser or the Linking deep-link path delivers the redirect
     // — otherwise the Linking path (common on Android / cold start) loses it and
     // signup_completed logs method: 'unknown'. (No CSRF state in use to preserve.)
-    state: method,
+    // The account-link retry adds ":retry" (lib/authLinkRetry).
+    state,
   });
   return `${COGNITO_DOMAIN}/oauth2/authorize?${params.toString()}`;
 }
@@ -60,11 +73,15 @@ export default function LoginScreen() {
   const router = useRouter();
   // gate: a guest sent here by a gated action. from: a guest who chose
   // "Already a member? Sign in" on Home ('guest') or the age gate ('age-gate').
-  const { gate, from, source, resolveUnavailable } = useLocalSearchParams<{
+  // linkRetry / linkRetryFailed: set by redirect.tsx when an account-link
+  // error arrives on the deep-link path (lib/authLinkRetry).
+  const { gate, from, source, resolveUnavailable, linkRetry, linkRetryFailed } = useLocalSearchParams<{
     gate?: GateReason;
     from?: 'guest' | 'age-gate';
     source?: string;
     resolveUnavailable?: string;
+    linkRetry?: string;
+    linkRetryFailed?: string;
   }>();
   // signup_started.source: the gated action (passed by requireAccount), the
   // "Already a member?" links, or 'login' when there's no guest context
@@ -231,22 +248,53 @@ export default function LoginScreen() {
     }
   }
 
-  async function handleSocialLogin(provider: 'Google' | 'LoginWithAmazon' | 'SignInWithApple') {
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const method =
-      provider === 'Google' ? 'google'
-      : provider === 'SignInWithApple' ? 'apple'
-      : 'amazon';
-    track('signup_started', { method, source: signupSource });
-    const url = buildCognitoUrl(provider, method);
-    const result = await WebBrowser.openAuthSessionAsync(url, REDIRECT_URI);
-    if (result.type === 'success') {
-      try {
-        const code = new URL(result.url).searchParams.get('code');
-        if (code) router.push(`/(auth)/redirect?code=${code}&state=${method}` as any);
-      } catch {}
+  // Shown when the account-link retry also fails.
+  const [signInError, setSignInError] = useState<string | null>(
+    linkRetryFailed === '1' ? LINK_RETRY_FAILED_MESSAGE : null
+  );
+
+  async function handleSocialLogin(provider: SocialProvider, opts: { isRetry?: boolean } = {}) {
+    const isRetry = opts.isRetry === true;
+    const method = methodForProvider(provider);
+    const state = buildAuthState(method, isRetry);
+    if (!isRetry) {
+      // A tap starts a new attempt: one link retry allowed again.
+      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      resetLinkRetry();
+      setSignInError(null);
+      track('signup_started', { method, source: signupSource });
     }
+    const url = buildCognitoUrl(provider, state);
+    const result = await WebBrowser.openAuthSessionAsync(url, REDIRECT_URI);
+    if (result.type !== 'success') return;
+    let code: string | null = null;
+    try {
+      code = new URL(result.url).searchParams.get('code');
+    } catch {}
+    if (code) {
+      router.push(`/(auth)/redirect?code=${code}&state=${encodeURIComponent(state)}` as any);
+      return;
+    }
+    // Account linking: the sign-in that linked this identity fails with
+    // "Already found an entry for username"; the same sign-in again succeeds.
+    if (!isLinkRetryError(result.url)) return;
+    if (isRetry || parseAuthState(stateFromUrl(result.url)).isRetry) {
+      setSignInError(LINK_RETRY_FAILED_MESSAGE);
+      return;
+    }
+    // The deep-link path may have claimed the retry already; then it runs it.
+    if (claimLinkRetry()) await handleSocialLogin(provider, { isRetry: true });
   }
+
+  // redirect.tsx sent the retry here (deep-link path): run it once.
+  const linkRetryStarted = useRef(false);
+  useEffect(() => {
+    if (linkRetryStarted.current) return;
+    const provider = providerForMethod(linkRetry);
+    if (!provider) return;
+    linkRetryStarted.current = true;
+    handleSocialLogin(provider, { isRetry: true });
+  }, [linkRetry]);
 
   if (checking) {
     return (
@@ -267,6 +315,8 @@ export default function LoginScreen() {
       <Text style={styles.tagline}>A cozy escape into romance</Text>
 
       {gateCopy && <Text style={styles.gateCopy}>{gateCopy}</Text>}
+
+      {signInError && <Text style={styles.signInError}>{signInError}</Text>}
 
       {resolveUnavailable === '1' && (
         <View style={styles.resolveNotice}>
@@ -381,6 +431,13 @@ const styles = StyleSheet.create({
   resolveNoticeTitle: { color: '#0F2A48', fontSize: 16, fontWeight: '700' },
   resolveNoticeText: { color: '#6A5969', fontSize: 13, lineHeight: 18, textAlign: 'center' },
   resolveNoticeError: { color: '#B83255', fontSize: 13, textAlign: 'center' },
+  signInError: {
+    color: '#B83255',
+    fontSize: 14,
+    textAlign: 'center',
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.md,
+  },
   resolveRetryButton: {
     alignSelf: 'stretch',
     alignItems: 'center',
