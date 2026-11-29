@@ -35,12 +35,15 @@ type Props = {
   onOpenBook: (book: IrisBook) => void;
   error: VoiceErrorKind | null;
   onPressCircle: () => void;
+  // A subtle line under Iris (e.g. voice was paused because the app went to
+  // the background). Errors take priority.
+  notice?: string | null;
 };
 
 // State is shown only by the circle: still while listening, a slow soft
 // breathing glow while thinking, and a glow that follows Iris's voice while
 // she speaks. No status words on screen; screen readers get labels instead.
-export default function IrisVoiceView({ phase, level, replyText, books, onOpenBook, error, onPressCircle }: Props) {
+export default function IrisVoiceView({ phase, level, replyText, books, onOpenBook, error, onPressCircle, notice }: Props) {
   const breath = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -127,6 +130,8 @@ export default function IrisVoiceView({ phase, level, replyText, books, onOpenBo
                 </Text>
               )}
             </View>
+          ) : notice ? (
+            <Text style={styles.notice} accessibilityLiveRegion="polite">{notice}</Text>
           ) : replyText ? (
             <ScrollView style={styles.replyScroll} contentContainerStyle={styles.replyContent} showsVerticalScrollIndicator={false}>
               <Text style={styles.replyText} selectable>{replyText}</Text>
@@ -176,6 +181,8 @@ const styles = StyleSheet.create({
   below: { minHeight: 120, maxHeight: 200, width: '100%', marginTop: spacing.lg, alignItems: 'center' },
   errorBox: { alignItems: 'center', gap: spacing.xs },
   errorText: { textAlign: 'center', fontSize: 13, color: '#B09A7E', fontStyle: 'italic' },
+  // Same look as the chat's "Voice conversations return next week." line.
+  notice: { textAlign: 'center', fontSize: 12, color: '#B09A7E', fontStyle: 'italic', paddingHorizontal: spacing.md },
   settingsLink: { fontSize: 13, color: '#B83255', fontWeight: '600', textDecorationLine: 'underline' },
   replyScroll: { width: '100%' },
   replyContent: { paddingHorizontal: spacing.sm },

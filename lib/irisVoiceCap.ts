@@ -4,6 +4,11 @@
 
 export const VOICE_CAP_NOTICE = 'Voice conversations return next week.';
 
+// Shown under Iris on the paused voice screen when voice stopped because the
+// app went to the background. Tapping her resumes.
+export const VOICE_INTERRUPTED_NOTICE =
+  'Your chat with Iris was interrupted when you left the app. Tap her to keep talking';
+
 export type CapChatMessage = {
   id: string;
   role: 'iris' | 'user';

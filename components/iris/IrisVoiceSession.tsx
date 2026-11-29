@@ -24,10 +24,18 @@ type Props = {
   onTermsRequired: () => void;
   onBackground: () => void;
   onVoiceLimitReached: (goodbye: string | null) => void;
+  // Paused (the app went to the background): the mic and Iris are off, the
+  // screen stays. Tapping Iris calls onResume, which turns voice back on.
+  paused: boolean;
+  onResume: () => void;
+  // A subtle line under Iris (the paused-voice notice).
+  notice: string | null;
 };
 
-export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, ...loopOpts }: Props) {
-  const voice = useIrisVoiceLoop({ ...loopOpts, active: true });
+export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, paused, onResume, notice, ...loopOpts }: Props) {
+  // active off stops the mic and playback; on again starts the mic the same
+  // way as entering voice mode.
+  const voice = useIrisVoiceLoop({ ...loopOpts, active: !paused });
 
   return (
     <View style={[styles.body, { paddingBottom }]}>
@@ -38,7 +46,8 @@ export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, ...
         books={books}
         onOpenBook={onOpenBook}
         error={voice.error}
-        onPressCircle={voice.interrupt}
+        onPressCircle={paused ? onResume : voice.interrupt}
+        notice={notice}
       />
     </View>
   );

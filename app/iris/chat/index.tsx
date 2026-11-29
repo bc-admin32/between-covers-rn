@@ -19,7 +19,7 @@ import IrisVoiceTermsModal from '../../../components/iris/IrisVoiceTermsModal';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
 import { usePlayroom } from '../../../lib/playroomPage';
 import { addSessionBooks, normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
-import { VOICE_CAP_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
+import { VOICE_CAP_NOTICE, VOICE_INTERRUPTED_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
@@ -159,6 +159,11 @@ export default function IrisChatScreen() {
   // A tray book was tapped: voice is left for the book page (mic off there)
   // and comes back when the chat is focused again.
   const resumeVoiceRef = useRef(false);
+  // The app went to the background during voice: the voice screen stays with
+  // the mic and Iris off, and a notice under her; tapping her resumes. Any
+  // mode change (to text, or voice started again) ends the pause.
+  const [voicePaused, setVoicePaused] = useState(false);
+  useEffect(() => { setVoicePaused(false); }, [mode]);
 
   // Starting voice from the toggle or the terms sheet: a new tray.
   const startVoiceFresh = (trail: string) => {
@@ -408,10 +413,17 @@ export default function IrisChatScreen() {
                 setMode('text');
                 setVoiceTermsVisible(true);
               }}
-              // The mic only runs in the foreground: leaving the app leaves
-              // voice mode. The voice session decides what counts as leaving
-              // (Android's permission dialog doesn't).
-              onBackground={() => setMode('text')}
+              // The mic only runs in the foreground: leaving the app pauses
+              // voice (mic and Iris off) and keeps this screen, with a notice.
+              // The voice session decides what counts as leaving (Android's
+              // permission dialog doesn't). Tapping Iris resumes.
+              onBackground={() => setVoicePaused(true)}
+              paused={voicePaused}
+              notice={voicePaused ? VOICE_INTERRUPTED_NOTICE : null}
+              onResume={() => {
+                startBreadcrumbs('voice: resume after background');
+                setVoicePaused(false);
+              }}
               // Iris's goodbye is her last message (added here if it never
               // arrived as a turn), with the voice-cap line under it. No alert.
               onVoiceLimitReached={(goodbye) => {

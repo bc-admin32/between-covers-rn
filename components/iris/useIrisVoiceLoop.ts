@@ -953,6 +953,8 @@ export function useIrisVoiceLoop(opts: Options) {
       });
       setPhase('idle');
       setReplyText(null);
+      // Paused voice keeps this screen: don't leave an old error showing.
+      setError(null);
     };
     // onAudioStream is stable for the session; restart only on active.
     // eslint-disable-next-line react-hooks/exhaustive-deps
