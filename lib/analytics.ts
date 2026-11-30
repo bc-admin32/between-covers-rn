@@ -5,6 +5,7 @@ import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
 import * as Updates from 'expo-updates';
 import { apiPost, hasSession } from './api';
+import { getGuestId } from './guestId';
 import {
   readPendingCrashReports, clearPendingCrashReports,
   readUnfinishedBreadcrumbs, clearUnfinishedBreadcrumbs,
@@ -14,10 +15,6 @@ const STORAGE_KEY = 'bc_event_buffer_v1';
 // Sessions used to be stored here and kept until sign-out. They're now
 // in memory only; the old key is removed on launch.
 const OLD_SESSION_KEY = 'bc_session_id_v1';
-// Device-scoped guest ID, created once and never cleared (not in signout's
-// key lists) so the backend can link a guest's events to the account they
-// later sign up or sign in with. SecureStore: on iOS it survives reinstall.
-const GUEST_ID_KEY = 'bc_guest_id';
 // Set at sign-out, cleared when the user is back in. A Face ID / Touch ID
 // sign-out keeps the login token for quick re-entry, so "is a token stored?"
 // can't tell; this flag makes events count as guest until then.
@@ -78,7 +75,6 @@ type QueuedEvent = AnalyticsEvent & { guest?: boolean };
 
 let buffer: QueuedEvent[] = [];
 let flushTimer: ReturnType<typeof setInterval> | null = null;
-let guestId: string | null = null;
 let initialized = false;
 // Bumped by resetAnalyticsForSignOut(): a flush still in flight from the
 // previous account must not put its failed batch back into the new buffer.
@@ -128,18 +124,9 @@ function buildLabel(): { channel: string; updateId: string | null } {
   return { channel: Updates.channel || 'dev', updateId: Updates.updateId ?? null };
 }
 
-// Reads (or on first launch creates) the device guest ID. Never throws; if
-// SecureStore fails the ID lives in memory for this process only.
-export async function getGuestId(): Promise<string> {
-  if (guestId) return guestId;
-  let stored = await SecureStore.getItemAsync(GUEST_ID_KEY).catch(() => null);
-  if (!stored) {
-    stored = uuid();
-    await SecureStore.setItemAsync(GUEST_ID_KEY, stored).catch(() => {});
-  }
-  guestId = stored;
-  return stored;
-}
+// The device guest ID lives in lib/guestId (lib/api needs it too);
+// re-exported so existing imports from here keep working.
+export { getGuestId };
 
 export async function setPendingSignup(props: Record<string, unknown>): Promise<void> {
   await SecureStore.setItemAsync(PENDING_SIGNUP_KEY, JSON.stringify(props)).catch(() => {});

@@ -298,7 +298,9 @@ export default function HomeScreen() {
   const showVideoMode = day6Active || (iris.mode === 'video' && !!iris.videoUrl);
 
   const markViewed = () => {
-    if (markedRef.current || isGuest !== false) return;
+    // Members and guests alike (guests go to /guest/cozy/iris/daily/viewed
+    // with X-BC-Guest-Id, via lib/api); not while sign-in status is unknown.
+    if (markedRef.current || isGuest === null) return;
     markedRef.current = true;
     apiPost('/cozy/iris/daily/viewed', {
       isIntro: iris.context?.isIntro === true,

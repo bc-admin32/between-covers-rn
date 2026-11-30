@@ -2,6 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { fetch as expoFetch } from 'expo/fetch';
 import { ensureFresh, refreshSession, clearRefreshToken } from './auth';
 import { getGuestPreferencesHeader } from './guestPreferences';
+import { getGuestId } from './guestId';
 
 type ExpoFetchResponse = Awaited<ReturnType<typeof expoFetch>>;
 
@@ -50,6 +51,16 @@ const GUEST_REWRITE_EXACT = new Set([
   '/lounge/monthly/submissions',
   '/catalog/filter',
 ]);
+// Guest POSTs served by the /guest mirror (same body).
+const GUEST_REWRITE_POST = new Set([
+  '/cozy/iris/daily/viewed',
+]);
+// Guest calls that carry the device guest ID (X-BC-Guest-Id header), so the
+// backend can remember per-guest state: the monthly greeting video.
+const GUEST_ID_ROUTES = new Set([
+  'GET /home/resolve',
+  'POST /cozy/iris/daily/viewed',
+]);
 const GUEST_REWRITE_PATTERNS = [
   /^\/cozy\/media\/[^/]+$/,
   /^\/cozy\/spotlight\/[^/]+$/,
@@ -88,6 +99,7 @@ function guestPath(method: string, path: string): string | null {
       return `/guest${pathname}${query}`;
     }
   }
+  if (method === 'POST' && GUEST_REWRITE_POST.has(pathname)) return `/guest${pathname}${query}`;
   if (GUEST_OPEN.has(`${method} ${pathname}`)) return path;
   return null;
 }
@@ -145,6 +157,9 @@ async function apiFetch<T>(path: string, options: RequestInit = {}, asGuest = fa
     if (method === 'GET' && GUEST_PREFERENCE_PATHS.has(pathname)) {
       const preferences = await getGuestPreferencesHeader();
       if (preferences) headers['X-BC-Guest-Prefs'] = preferences;
+    }
+    if (GUEST_ID_ROUTES.has(`${method} ${pathname}`)) {
+      headers['X-BC-Guest-Id'] = await getGuestId();
     }
   }
 
