@@ -38,7 +38,9 @@ type HomeData = {
     mode: 'video' | 'static';
     videoUrl?: string;
     staticImageUrl?: string;
-    context: { isIntro: boolean; timeBucket: string | null; holiday: string | null };
+    // isMonthly / monthKey ("YYYY-MM"): this is the month's greeting video.
+    // Echoed in /cozy/iris/daily/viewed so it plays once per month.
+    context: { isIntro: boolean; timeBucket: string | null; holiday: string | null; isMonthly?: boolean; monthKey?: string };
   };
   irisDay6?: { videoUrl: string; daysSinceTrialStart?: number };
 };
@@ -300,6 +302,10 @@ export default function HomeScreen() {
     markedRef.current = true;
     apiPost('/cozy/iris/daily/viewed', {
       isIntro: iris.context?.isIntro === true,
+      // The backend records the month only when these are sent. Not while the
+      // day-6 video plays instead: the month's video wasn't seen.
+      isMonthly: !day6Active && iris.context?.isMonthly === true,
+      ...(!day6Active && iris.context?.monthKey ? { monthKey: iris.context.monthKey } : {}),
     }).catch(() => {});
   };
 
