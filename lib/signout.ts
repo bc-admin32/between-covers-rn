@@ -73,6 +73,11 @@ export async function signOut(opts: { force?: boolean } = {}): Promise<void> {
     // next API fetch anyway. SecureStore-backed caches are already cleared
     // above, which is the actual privacy boundary.
   }
+  // Watch Me's saved /cozy/home copy (memory + AsyncStorage).
+  try {
+    const { resetCozyFullCache } = await import('./cozyFull');
+    await resetCozyFullCache();
+  } catch {}
 
   // Analytics, soft and hard alike, while the token is still valid: flush the
   // buffer (best-effort, short timeout), drop this account's unsent events,

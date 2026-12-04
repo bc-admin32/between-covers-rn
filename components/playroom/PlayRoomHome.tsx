@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
@@ -10,6 +10,7 @@ import { spacing } from '../../lib/theme';
 import { track } from '../../lib/analytics';
 import { resolveTiles, newbiesLabel, monthNameFromLabel, type TileKey } from '../../lib/cozyLayout';
 import { monthEvents } from '../../lib/cozyEvents';
+import { prefetchCozyFull } from '../../lib/cozyFull';
 import EventCard from './EventCard';
 import { PLAYROOM_TILES, TILE_IMAGE_BASE } from './tiles';
 import {
@@ -100,6 +101,10 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
     tilePhotosMissing.add(key);
     setFailedTilePhotos(new Set(tilePhotosMissing));
   };
+
+  // Start loading the tile pages' full month (Watch Me) now, so it's ready —
+  // or on its way — by the time a tile is tapped.
+  useEffect(() => { prefetchCozyFull(); }, []);
 
   const sections = month?.sections ?? {};
   const tiles = resolveTiles(month?.tiles);

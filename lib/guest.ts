@@ -101,6 +101,11 @@ export async function landAfterAuth(router: Router, nextRoute: string): Promise<
     const { resetLoungeCache } = await import('../app/(tabs)/lounge/index');
     resetLoungeCache();
   } catch {}
+  // Same for Watch Me's saved /cozy/home copy.
+  try {
+    const { resetCozyFullCache } = await import('./cozyFull');
+    await resetCozyFullCache();
+  } catch {}
 
   if (target.startsWith('/(tabs)/home')) {
     // takeReturnTo clears the saved screen either way. The Profile tab (a

@@ -283,15 +283,8 @@ export default function IrisThoughtsScreen() {
     }
   };
 
-  if (loading) {
-    return (
-      <View style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
-        <ActivityIndicator color={colors.primary} />
-        <Text style={styles.loadingText}>Getting Iris's thoughts…</Text>
-      </View>
-    );
-  }
-
+  // No full-screen spinner: the header and post render right away from the
+  // card's title/prompt (route params); only the replies area waits.
   const visibleReplies = replies.filter((r) => !blockedUsers.includes(r.userId));
   const isClosed = closedNow || thread?.closed === true;
 
@@ -325,14 +318,18 @@ export default function IrisThoughtsScreen() {
       </View>
 
       {/* MESSAGES */}
-      {loading ? null : (
-        <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messagesContent} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messagesContent} showsVerticalScrollIndicator={false}>
           {(thread?.body ?? paramPrompt) ? (
             <View style={styles.threadBody}>
               <Text style={styles.threadBodyText} maxFontSizeMultiplier={1.3}>{thread?.body ?? paramPrompt}</Text>
             </View>
           ) : null}
-          {replies.length === 0 ? (
+          {loading ? (
+            <View style={styles.repliesLoading}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={styles.loadingText}>Getting Iris's thoughts…</Text>
+            </View>
+          ) : replies.length === 0 ? (
             <View style={styles.emptyReplies}>
               <Text style={styles.emptyRepliesTitle}>Be the first to share your thoughts…</Text>
             </View>
@@ -345,18 +342,18 @@ export default function IrisThoughtsScreen() {
             ))
           )}
           <View style={{ height: spacing.xl }} />
-        </ScrollView>
-      )}
+      </ScrollView>
 
       {/* CLOSED — replaces the composer once the discussion has closed */}
-      {threadId && isClosed && (
+      {threadId && !loading && isClosed && (
         <View style={[styles.closedBar, { paddingBottom: spacing.sm }]}>
           <Text style={styles.closedText}>🔒 {THREAD_CLOSED_MESSAGE}</Text>
         </View>
       )}
 
-      {/* COMPOSER — show if threadId is available, even on replies error */}
-      {threadId && !isClosed && (
+      {/* COMPOSER — show if threadId is available, even on replies error.
+          Hidden while loading: we don't yet know whether the thread is closed. */}
+      {threadId && !loading && !isClosed && (
         <View style={[styles.composer, { paddingBottom: spacing.sm }]}>
           {showEmojiTray && (
             <View style={styles.emojiTray}>
@@ -451,6 +448,7 @@ const styles = StyleSheet.create({
   errorText: { fontSize: 14, color: '#6A5550', textAlign: 'center' },
   backLinkText: { fontSize: 14, color: '#B83255', textDecorationLine: 'underline' },
   loadingText: { fontSize: 14, color: '#B09A7E', marginTop: spacing.sm },
+  repliesLoading: { alignItems: 'center', paddingVertical: spacing.xl },
   composer: { borderTopWidth: 1, borderTopColor: 'rgba(196,168,130,0.3)', backgroundColor: '#F0EDE4', paddingTop: spacing.sm },
   emojiTray: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
   emojiButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F5F0EB', alignItems: 'center', justifyContent: 'center' },

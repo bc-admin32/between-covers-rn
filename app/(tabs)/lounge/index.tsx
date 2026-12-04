@@ -7,6 +7,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiGet, apiPost } from '../../../lib/api';
 import { useGuest } from '../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../lib/theme';
@@ -54,11 +55,36 @@ type LoungeData = {
 // Module-level in-memory cache — no size limit, survives tab switches.
 let loungeCache: LoungeData | null = null;
 
+// The same data saved on the phone, so the first open after a launch shows
+// the last Lounge right away instead of a blank spinner. AsyncStorage, not
+// SecureStore: it's large and not secret.
+const LOUNGE_STORAGE_KEY = 'bc_lounge_cache_v1';
+// Bumped by reset, so a read or fetch started before sign-out can't restore
+// the previous account's Lounge.
+let loungeCacheGeneration = 0;
+
+function saveLoungeCache(d: LoungeData) {
+  AsyncStorage.setItem(LOUNGE_STORAGE_KEY, JSON.stringify(d)).catch(() => {});
+}
+
+async function readSavedLoungeCache(): Promise<LoungeData | null> {
+  const gen = loungeCacheGeneration;
+  try {
+    const raw = await AsyncStorage.getItem(LOUNGE_STORAGE_KEY);
+    if (!raw || gen !== loungeCacheGeneration) return null;
+    return JSON.parse(raw) as LoungeData;
+  } catch {
+    return null;
+  }
+}
+
 // Called by signOut() to drop a previous user's lounge data before the next
 // user's session begins. Without this, the in-memory cache outlives the
-// SecureStore wipe and leaks across accounts.
+// SecureStore wipe and leaks across accounts. Clears the saved copy too.
 export function resetLoungeCache() {
   loungeCache = null;
+  loungeCacheGeneration += 1;
+  AsyncStorage.removeItem(LOUNGE_STORAGE_KEY).catch(() => {});
 }
 
 function formatWeekRange(startDate: string, endDate: string): string {
@@ -114,11 +140,15 @@ export default function LoungeScreen() {
   // Classic ↔ PlayRoom switch) shows without restarting the app. A failed
   // refetch keeps what's on screen.
   const fetchLounge = useCallback(async () => {
+    const gen = loungeCacheGeneration;
     try {
       const res = await apiGet<LoungeData>('/lounge/resolve');
+      // Signed out (or a guest signed in) while this was in flight: drop it.
+      if (gen !== loungeCacheGeneration) return;
       // Keep a terms acceptance made while this request was in flight.
       const acceptedAt = res.loungeTermsAcceptedAt ?? loungeCache?.loungeTermsAcceptedAt ?? null;
       loungeCache = { ...res, loungeTermsAcceptedAt: acceptedAt };
+      saveLoungeCache(loungeCache);
       setData(loungeCache);
       setError(null);
       if (hasLayoutField(res.active)) setActiveCozyLayout(res.active.layout);
@@ -132,11 +162,20 @@ export default function LoungeScreen() {
   }, [applyPoll]);
 
   useEffect(() => {
-    // Show cached data immediately so the screen is never blank.
+    // Show cached data immediately so the screen is never blank: memory if
+    // this launch has it, else the copy saved on the phone (until the fetch
+    // below answers).
     if (loungeCache) {
       setData(loungeCache);
       applyPoll(loungeCache);
       setLoading(false);
+    } else {
+      readSavedLoungeCache().then((saved) => {
+        if (!saved || loungeCache) return; // the fetch already answered
+        setData(saved);
+        applyPoll(saved);
+        setLoading(false);
+      });
     }
     fetchLounge();
   }, [fetchLounge, applyPoll]);

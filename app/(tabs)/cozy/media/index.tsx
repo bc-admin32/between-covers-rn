@@ -6,7 +6,8 @@ import {
 import { Image } from 'expo-image';
 import { BookmarksSimple, CaretLeft } from '../../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
-import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
+import { cozyMonthKey } from '../../../../lib/cozyLayout';
+import { fetchCozyFull, loadCachedCozyFull, peekCozyFull } from '../../../../lib/cozyFull';
 import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS, roomHeaderButton } from '../../../../components/playroom/RoomHeader';
@@ -460,19 +461,32 @@ export default function CozyMediaScreen() {
   useLightStatusBarWhileFocused(playroom);
   const monthKey = cozyMonthKey(params.month);
 
+  // Show the last /cozy/home?view=full result right away (memory, else the
+  // phone), then the fresh one when it arrives. The spinner shows only when
+  // there's no saved copy yet.
   useEffect(() => {
-    async function load() {
-      try {
-        const response = await apiGet('/cozy/home?view=full');
-        setMonthThemes(response);
-        const raw: VisualItem[] = response?.[monthKey]?.sections?.visual ?? [];
-        setWatchItems(raw);
-        setMoviePick(readMoviePick(response?.[monthKey]?.sections?.moviePick));
-      } catch {} finally {
-        setLoaded(true);
-      }
+    let cancelled = false;
+    let gotFresh = false;
+    const apply = (response: any) => {
+      if (cancelled || !response) return;
+      const raw: VisualItem[] = response?.[monthKey]?.sections?.visual ?? [];
+      setWatchItems(raw);
+      setMoviePick(readMoviePick(response?.[monthKey]?.sections?.moviePick));
+      setLoaded(true);
+    };
+    const cached = peekCozyFull();
+    if (cached) {
+      apply(cached);
+    } else {
+      loadCachedCozyFull()
+        .then((saved) => { if (!gotFresh) apply(saved); })
+        .catch(() => {});
     }
-    load();
+    fetchCozyFull()
+      .then((fresh) => { gotFresh = true; apply(fresh); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setLoaded(true); });
+    return () => { cancelled = true; };
   }, [monthKey]);
 
   // Saved state for the cards' bookmarks (members only).
