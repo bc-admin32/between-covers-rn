@@ -3,9 +3,10 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Alert, Switch, Linking, Platform,
 } from 'react-native';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import type { ScrollViewInstance } from 'react-native';
 import * as Device from 'expo-device';
-import { CaretDown, CaretLeft } from '../../../../components/icons';
+import { CaretDown } from '../../../../components/icons';
 import OptionSheet from '../../../../components/profile/OptionSheet';
 import { PF } from '../../../../lib/profileTheme';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -79,6 +80,8 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 
 export default function AccountSettingsScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   const insets = useSafeAreaInsets();
 
   const [displayName, setDisplayName] = useState('');
@@ -373,14 +376,13 @@ export default function AccountSettingsScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/profile" />
       <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* HEADER */}
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <CaretLeft size={24} color={PF.text} weight="bold" />
-            </TouchableOpacity>
+            <FloatingBackSpot anchor={backAnchor} />
             <Text
               style={styles.title}
               numberOfLines={1}

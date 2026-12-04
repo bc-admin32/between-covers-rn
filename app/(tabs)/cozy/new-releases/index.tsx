@@ -10,6 +10,7 @@ import { apiGet } from '../../../../lib/api';
 import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS, roomHeaderButton } from '../../../../components/playroom/RoomHeader';
+import FloatingBackButton from '../../../../components/FloatingBackButton';
 import NewbiesFilterSheet, {
   EMPTY_FILTERS, filterCount, filterSections, pruneFilters, type NewbiesFilters,
 } from '../../../../components/playroom/NewbiesFilterSheet';
@@ -86,6 +87,8 @@ export default function NewReleasesScreen() {
     <View style={[styles.container, playroom && prStyles.page, { paddingTop: playroom ? 0 : insets.top }]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
+      {/* Back stays on screen while the page scrolls (RoomHeader keeps its spot). */}
+      {playroom && <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" />}
       {/* Classic header (the PlayRoom header replaces it). */}
       {!playroom && (
       <>

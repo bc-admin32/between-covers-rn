@@ -13,6 +13,7 @@ import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
 import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
+import FloatingBackButton from '../../../../components/FloatingBackButton';
 import { tileLabel } from '../../../../components/playroom/tiles';
 import { monthEvents, type CozyEvent } from '../../../../lib/cozyEvents';
 import { apiGet } from '../../../../lib/api';
@@ -284,6 +285,8 @@ export default function CozyItemsScreen() {
     <View style={[styles.container, playroom && prStyles.page, { paddingTop: playroom ? 0 : insets.top }]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
+      {/* Back stays on screen while the page scrolls (RoomHeader keeps its spot). */}
+      {playroom && <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" />}
       {activeItem && (
         <ItemDetailModal item={activeItem} onClose={() => setActiveItem(null)} />
       )}

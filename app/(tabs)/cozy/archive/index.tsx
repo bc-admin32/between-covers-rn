@@ -3,8 +3,8 @@ import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import { Image } from 'expo-image';
-import { CaretLeft } from '../../../../components/icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet } from '../../../../lib/api';
@@ -61,6 +61,8 @@ function SectionHeader({ title }: { title: string }) {
 
 export default function CozyArchiveScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   const insets = useSafeAreaInsets();
   const [data, setData] = useState<CozyData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -102,13 +104,12 @@ export default function CozyArchiveScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/cozy" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* HEADER */}
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <CaretLeft size={20} color="#0F2A48" weight="bold" />
-          </TouchableOpacity>
+          <FloatingBackSpot anchor={backAnchor} />
           <Text style={styles.headerTitle}>Last Month</Text>
         </View>
 

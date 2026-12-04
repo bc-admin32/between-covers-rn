@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
-import { CaretLeft } from '../../../../components/icons';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -84,6 +84,8 @@ function ConfessionCard({ submission, onReact }: {
 
 export default function MonthlyWallScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   // Midnight page: light status-bar icons.
   useLightStatusBarWhileFocused();
   const { requireAccount } = useGuest();
@@ -120,12 +122,11 @@ export default function MonthlyWallScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <CaretLeft size={20} color="#C4A882" weight="bold" />
-            </TouchableOpacity>
+            <FloatingBackSpot anchor={backAnchor} />
             <Text style={styles.title}>{title}</Text>
           </View>
         </View>

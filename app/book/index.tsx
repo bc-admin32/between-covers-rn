@@ -4,6 +4,7 @@ import {
   StyleSheet, ActivityIndicator, Alert,
 } from 'react-native';
 import { CaretLeft } from '../../components/icons';
+import FloatingBackButton from '../../components/FloatingBackButton';
 import VerdictRating, { Verdict } from '../../components/rating/VerdictRating';
 import RatingInfoButton from '../../components/rating/RatingInfoButton';
 import TagBookModal from '../../components/tag/TagBookModal';
@@ -323,6 +324,9 @@ export default function BookDetailsScreen() {
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
+      {/* Back stays on screen while the page scrolls: same spot as before
+          (safe area + 12, 20 from the left), now outside the ScrollView. */}
+      <FloatingBackButton fallbackHref="/(tabs)/home" offsetTop={12} style={{ left: 20 }} />
       <ScrollView showsVerticalScrollIndicator={false}>
 
         {/* HERO */}
@@ -335,13 +339,6 @@ export default function BookDetailsScreen() {
             />
           )}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(15,42,72,0.3)' }]} />
-
-          <TouchableOpacity
-            style={[styles.backButton, { top: insets.top + 12 }]}
-            onPress={() => handleBack()}
-          >
-            <CaretLeft size={20} color="#fff" weight="bold" />
-          </TouchableOpacity>
 
           <View style={styles.coverContainer}>
             {work.coverUrl ? (

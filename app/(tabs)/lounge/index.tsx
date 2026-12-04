@@ -3,12 +3,15 @@ import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Image, Modal, Pressable, Linking, AppState,
 } from 'react-native';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import FloatingBackButton from '../../../components/FloatingBackButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { apiGet, apiPost } from '../../../lib/api';
+import { apiPost } from '../../../lib/api';
+import {
+  peekLounge, readSavedLounge, requestLounge, resetLoungeCache, setLoungeTermsAccepted,
+} from '../../../lib/loungeCache';
 import { useGuest } from '../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../lib/theme';
 import { parseLocalDate, formatFullDate } from '../../../lib/dateUtils';
@@ -52,40 +55,10 @@ type LoungeData = {
   loungeSuspendedUntil?: string | null;
 };
 
-// Module-level in-memory cache — no size limit, survives tab switches.
-let loungeCache: LoungeData | null = null;
-
-// The same data saved on the phone, so the first open after a launch shows
-// the last Lounge right away instead of a blank spinner. AsyncStorage, not
-// SecureStore: it's large and not secret.
-const LOUNGE_STORAGE_KEY = 'bc_lounge_cache_v1';
-// Bumped by reset, so a read or fetch started before sign-out can't restore
-// the previous account's Lounge.
-let loungeCacheGeneration = 0;
-
-function saveLoungeCache(d: LoungeData) {
-  AsyncStorage.setItem(LOUNGE_STORAGE_KEY, JSON.stringify(d)).catch(() => {});
-}
-
-async function readSavedLoungeCache(): Promise<LoungeData | null> {
-  const gen = loungeCacheGeneration;
-  try {
-    const raw = await AsyncStorage.getItem(LOUNGE_STORAGE_KEY);
-    if (!raw || gen !== loungeCacheGeneration) return null;
-    return JSON.parse(raw) as LoungeData;
-  } catch {
-    return null;
-  }
-}
-
-// Called by signOut() to drop a previous user's lounge data before the next
-// user's session begins. Without this, the in-memory cache outlives the
-// SecureStore wipe and leaks across accounts. Clears the saved copy too.
-export function resetLoungeCache() {
-  loungeCache = null;
-  loungeCacheGeneration += 1;
-  AsyncStorage.removeItem(LOUNGE_STORAGE_KEY).catch(() => {});
-}
+// The kept /lounge/resolve copy (memory + phone) lives in lib/loungeCache so
+// the PlayRoom home can start the fetch. resetLoungeCache is re-exported here
+// because signOut() and landAfterAuth import it from this route.
+export { resetLoungeCache };
 
 function formatWeekRange(startDate: string, endDate: string): string {
   const start = parseLocalDate(startDate);
@@ -122,6 +95,20 @@ export default function LoungeScreen() {
   // The live month's switch, shared with every screen (lib/cozyLayout.ts).
   const layout = useActiveCozyLayout();
 
+  // Pillow Talk opened from a PlayRoom tile carries ?from=playroom. Cleared
+  // when the tab loses focus, so tapping the Lounge tab later shows no back.
+  const navigation = useNavigation();
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const fromPlayroom = from === 'playroom';
+  useFocusEffect(
+    useCallback(() => () => {
+      if (fromPlayroom) navigation.setParams({ from: undefined } as never);
+    }, [fromPlayroom, navigation])
+  );
+  const backToPlayroom = useCallback(() => {
+    router.navigate('/(tabs)/cozy' as any);
+  }, [router]);
+
   // The poll on screen, so a new week's poll drops last week's vote state.
   const pollIdRef = useRef<string | null>(null);
   const applyPoll = useCallback((d: LoungeData) => {
@@ -139,40 +126,46 @@ export default function LoungeScreen() {
   // when the app comes back with the Lounge on screen, so a new week (or a
   // Classic ↔ PlayRoom switch) shows without restarting the app. A failed
   // refetch keeps what's on screen.
+  // True once any Lounge content (memory, saved copy or fresh) is on screen.
+  // A failed refresh then keeps it instead of switching to the error view.
+  const shownRef = useRef(false);
+
   const fetchLounge = useCallback(async () => {
-    const gen = loungeCacheGeneration;
     try {
-      const res = await apiGet<LoungeData>('/lounge/resolve');
-      // Signed out (or a guest signed in) while this was in flight: drop it.
-      if (gen !== loungeCacheGeneration) return;
-      // Keep a terms acceptance made while this request was in flight.
-      const acceptedAt = res.loungeTermsAcceptedAt ?? loungeCache?.loungeTermsAcceptedAt ?? null;
-      loungeCache = { ...res, loungeTermsAcceptedAt: acceptedAt };
-      saveLoungeCache(loungeCache);
-      setData(loungeCache);
+      const fresh = await requestLounge<LoungeData>();
+      // Signed out (or a guest signed in) while this was in flight: dropped.
+      if (!fresh) return;
+      shownRef.current = true;
+      setData(fresh);
       setError(null);
-      if (hasLayoutField(res.active)) setActiveCozyLayout(res.active.layout);
-      if (!acceptedAt && !res.isGuest) setEulaModal(true);
-      applyPoll(loungeCache);
+      if (hasLayoutField(fresh.active)) setActiveCozyLayout(fresh.active.layout);
+      if (!fresh.loungeTermsAcceptedAt && !fresh.isGuest) setEulaModal(true);
+      applyPoll(fresh);
     } catch {
-      if (!loungeCache) setError("Couldn't load the lounge right now.");
+      // Only when nothing is on screen; a saved copy that arrives later
+      // clears it (below).
+      if (!shownRef.current) setError("Couldn't load the lounge right now.");
     } finally {
       setLoading(false);
     }
   }, [applyPoll]);
 
   useEffect(() => {
-    // Show cached data immediately so the screen is never blank: memory if
-    // this launch has it, else the copy saved on the phone (until the fetch
-    // below answers).
-    if (loungeCache) {
-      setData(loungeCache);
-      applyPoll(loungeCache);
+    // Show kept data immediately so the screen is never blank: memory if
+    // this launch has it (e.g. fetched by the PlayRoom home), else the copy
+    // saved on the phone (until the fetch below answers).
+    const kept = peekLounge<LoungeData>();
+    if (kept) {
+      shownRef.current = true;
+      setData(kept);
+      applyPoll(kept);
       setLoading(false);
     } else {
-      readSavedLoungeCache().then((saved) => {
-        if (!saved || loungeCache) return; // the fetch already answered
+      readSavedLounge<LoungeData>().then((saved) => {
+        if (!saved || peekLounge()) return; // none, or the fetch already answered
+        shownRef.current = true;
         setData(saved);
+        setError(null);
         applyPoll(saved);
         setLoading(false);
       });
@@ -223,7 +216,7 @@ export default function LoungeScreen() {
       // Update both local state and the module-level cache so the modal
       // doesn't re-fire if the component remounts before the next API refresh.
       setData((prev) => prev ? { ...prev, loungeTermsAcceptedAt: acceptedAt } : prev);
-      if (loungeCache) loungeCache = { ...loungeCache, loungeTermsAcceptedAt: acceptedAt };
+      setLoungeTermsAccepted(acceptedAt);
       setEulaModal(false);
     } catch {
       // keep modal open on failure
@@ -348,6 +341,11 @@ export default function LoungeScreen() {
   // PlayRoom months get Pillow Talk; everything below is the classic Lounge.
   if (layout === 'playroom') {
     return (
+      <View style={styles.pillowTalkRoot}>
+      {/* Opened from a PlayRoom tile (?from=playroom): a back button to the
+          PlayRoom. Pillow Talk is the Lounge tab's own page, so there's no
+          screen to go back to — it switches back to the Cozy tab. */}
+      {fromPlayroom && <FloatingBackButton tone="playroom" onPress={backToPlayroom} />}
       <PillowTalk
         gate={eulaGate}
         week={active}
@@ -364,6 +362,7 @@ export default function LoungeScreen() {
           onSelect: setSelectedOption, onVote: handleVote,
         }}
       />
+      </View>
     );
   }
 
@@ -659,6 +658,7 @@ export default function LoungeScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F0EDE4' },
+  pillowTalkRoot: { flex: 1 },
   scrollContent: { paddingBottom: spacing.xl },
   header: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: spacing.md, paddingHorizontal: spacing.lg },
   weekLabel: { fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: '#C4A882', fontFamily: 'Nunito_700Bold', marginBottom: spacing.sm },

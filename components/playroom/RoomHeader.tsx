@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { CaretLeft, HeartStraight } from '../icons';
+import { HeartStraight } from '../icons';
 import { IRIS_AVATAR } from '../../lib/irisAvatar';
 import { monthNameFromLabel, useMonthTheme } from '../../lib/cozyLayout';
 import { spacing } from '../../lib/theme';
@@ -60,14 +60,10 @@ export default function RoomHeader({
   return (
     <View style={[styles.band, style]}>
       <View style={styles.topRow}>
-        <TouchableOpacity
-          style={styles.round}
-          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/cozy' as any))}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <CaretLeft size={20} color={CHAMPAGNE} weight="bold" />
-        </TouchableOpacity>
+        {/* The back button floats over this spot (FloatingBackButton,
+            tone="playroom", rendered by the page outside its ScrollView) so
+            it stays on screen while the page scrolls. */}
+        <View style={styles.backSpot} accessible={false} />
         <View style={styles.topRight}>
           {right}
           <TouchableOpacity
@@ -108,7 +104,7 @@ const styles = StyleSheet.create({
   band: { backgroundColor: WINE, alignItems: 'center', paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.md, marginBottom: spacing.md },
   topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  round: roomHeaderButton,
+  backSpot: { width: 36, height: 36 },
   irisRing: { width: 44, height: 44, borderRadius: 22, padding: 2, borderWidth: 1.5, borderColor: ROSE_GOLD },
   iris: { width: '100%', height: '100%', borderRadius: 20 },
   // Champagne on the plum is 13.9:1; rose gold 8.2:1.

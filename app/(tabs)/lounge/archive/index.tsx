@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Image,
 } from 'react-native';
-import { CaretLeft } from '../../../../components/icons';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet } from '../../../../lib/api';
@@ -164,6 +164,8 @@ function BookClubCard({ club, onPress }: { club: ArchiveBookClub; onPress: () =>
 
 export default function LoungeArchiveScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   const insets = useSafeAreaInsets();
   const [weeks, setWeeks] = useState<ArchiveWeek[]>([]);
   const [bookClubs, setBookClubs] = useState<ArchiveBookClub[]>([]);
@@ -204,12 +206,11 @@ export default function LoungeArchiveScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <CaretLeft size={22} color="#6A5550" weight="bold" />
-            </TouchableOpacity>
+            <FloatingBackSpot anchor={backAnchor} />
             <Text style={styles.title}>{isRecent ? 'Past 30 days' : 'The Archive'}</Text>
           </View>
         </View>

@@ -12,6 +12,7 @@ import { CHAMPAGNE } from '../../../../components/playroom/playroomStyle';
 import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS, roomHeaderButton } from '../../../../components/playroom/RoomHeader';
+import FloatingBackButton from '../../../../components/FloatingBackButton';
 import { tileLabel } from '../../../../components/playroom/tiles';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { groupBooksBySubgenre, TRIGGERS } from '../../../../lib/tagTaxonomy';
@@ -192,6 +193,8 @@ export default function CozyBooksScreen() {
     <View style={[styles.container, playroom && prStyles.page, { paddingTop: playroom ? 0 : insets.top }]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
+      {/* Back stays on screen while the page scrolls (RoomHeader keeps its spot). */}
+      {playroom && <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" />}
       {/* Classic header and Iris note (the PlayRoom header's intro replaces the note). */}
       {!playroom && (
       <>

@@ -5,12 +5,14 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { useRouter } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CaretLeft, HeartStraight } from '../icons';
+import { HeartStraight } from '../icons';
 import { spacing } from '../../lib/theme';
 import { track } from '../../lib/analytics';
 import { resolveTiles, newbiesLabel, monthNameFromLabel, type TileKey } from '../../lib/cozyLayout';
 import { monthEvents } from '../../lib/cozyEvents';
 import { prefetchCozyFull } from '../../lib/cozyFull';
+import { prefetchLounge } from '../../lib/loungeCache';
+import FloatingBackButton from '../FloatingBackButton';
 import EventCard from './EventCard';
 import { PLAYROOM_TILES, TILE_IMAGE_BASE } from './tiles';
 import {
@@ -102,9 +104,9 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
     setFailedTilePhotos(new Set(tilePhotosMissing));
   };
 
-  // Start loading the tile pages' full month (Watch Me) now, so it's ready —
-  // or on its way — by the time a tile is tapped.
-  useEffect(() => { prefetchCozyFull(); }, []);
+  // Start loading the tile pages' full month (Watch Me) and Pillow Talk now, so
+  // they're ready — or on their way — by the time a tile is tapped.
+  useEffect(() => { prefetchCozyFull(); prefetchLounge(); }, []);
 
   const sections = month?.sections ?? {};
   const tiles = resolveTiles(month?.tiles);
@@ -141,7 +143,8 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
       case 'talkDirtyToMe':
         router.push(`/(tabs)/cozy/author?weekId=${encodeURIComponent(month?.weekId ?? '')}&month=${monthKey}` as any); return;
       case 'pillowTalk':
-        router.navigate('/(tabs)/lounge' as any); return;
+        // from=playroom: Pillow Talk shows a back button to the PlayRoom.
+        router.navigate('/(tabs)/lounge?from=playroom' as any); return;
       case 'newbies': {
         const m = isArchive ? monthFromWeekId(month?.weekId) : null;
         router.push(`/(tabs)/cozy/new-releases${m ? `?month=${m}` : ''}` as any); return;
@@ -162,6 +165,11 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
           accessible={false}
         />
       )}
+      {/* Last month: back stays on screen while the page scrolls; it sits on
+          the header's backSpot (header paddingTop = spacing.md, left = SIDE). */}
+      {isArchive && (
+        <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" offsetTop={spacing.md} style={{ left: SIDE }} />
+      )}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[styles.scrollContent, { paddingTop: insets.top }]}
@@ -170,9 +178,9 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
         {/* HEADER */}
         <View style={styles.header}>
           {isArchive ? (
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()} accessibilityLabel="Back">
-              <CaretLeft size={20} color={CHAMPAGNE} weight="bold" />
-            </TouchableOpacity>
+            // The back button floats over this spot (below) so it stays on
+            // screen while last month's page scrolls.
+            <View style={styles.backSpot} accessible={false} />
           ) : (
             <TouchableOpacity style={styles.archiveButton} onPress={() => router.push('/(tabs)/cozy/archive' as any)}>
               <Text style={styles.archiveButtonText}>← Last Month</Text>
@@ -298,7 +306,7 @@ const styles = StyleSheet.create({
   statusBacking: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: WINE },
 
   header: { alignItems: 'center', paddingTop: spacing.md, paddingBottom: spacing.md, paddingHorizontal: SIDE },
-  backButton: { alignSelf: 'flex-start', width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: 'rgba(58,10,26,0.5)' },
+  backSpot: { alignSelf: 'flex-start', width: 36, height: 36 },
   archiveButton: { alignSelf: 'flex-end', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: 'rgba(58,10,26,0.4)' },
   archiveButtonText: { fontSize: 13, letterSpacing: 1, color: CHAMPAGNE, fontFamily: FONT_CAPS },
   brand: { ...shadow, fontSize: 13, letterSpacing: 5, textTransform: 'uppercase', color: ROSE_GOLD, fontFamily: FONT_CAPS, marginTop: spacing.sm },

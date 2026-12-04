@@ -15,6 +15,7 @@ import { Camera, CaretRight, ChatCircleText, HeartStraight, Scales, SignOut, Use
 import { PF } from '../../../lib/profileTheme';
 import * as ImagePicker from 'expo-image-picker';
 import { apiGet, apiPost, apiPatch } from '../../../lib/api';
+import { readIdToken, tokenSubject } from '../../../lib/auth';
 import { spacing, colors } from '../../../lib/theme';
 
 const DEFAULT_PHOTO = 'https://cdn.betweencovers.app/default_profile_image.jpg';
@@ -45,6 +46,70 @@ const SPICE_GLYPHS: Record<string, string> = {
   VERY_HOT: '🥵',
 };
 
+// ── Saved profile copy ──────────────────────────────────────────────────────
+// Only the fields this screen shows (plus userId) are kept: small enough for
+// SecureStore's 2048-byte guidance, and no email/birthdate on the phone. Also
+// kept in memory, so reopening the tab in the same session is instant.
+// signOut wipes bc_profile_cache (lib/signout USER_DATA_KEYS).
+const PROFILE_CACHE_KEY = 'bc_profile_cache';
+const PROFILE_CACHE_MAX_BYTES = 2048;
+
+type SavedProfile = {
+  userId: string;
+  displayName?: string | null;
+  photoUrl?: string | null;
+  genres?: string[];
+  spiceLevel?: string | null;
+  recognition?: unknown;
+};
+
+let profileMemory: SavedProfile | null = null;
+
+function trimProfile(p: any): SavedProfile | null {
+  if (!p || typeof p.userId !== 'string' || !p.userId) return null;
+  return {
+    userId: p.userId,
+    displayName: p.displayName ?? null,
+    photoUrl: p.photoUrl ?? null,
+    genres: Array.isArray(p.genres) ? p.genres : [],
+    spiceLevel: p.spiceLevel ?? null,
+    recognition: p.recognition ?? null,
+  };
+}
+
+// UTF-8 byte length (emoji in a display name count as 4).
+function utf8Bytes(s: string): number {
+  return encodeURIComponent(s).replace(/%[0-9A-F]{2}/g, '_').length;
+}
+
+function rememberProfile(p: any): void {
+  const trimmed = trimProfile(p);
+  if (!trimmed) return;
+  profileMemory = trimmed;
+  const json = JSON.stringify(trimmed);
+  if (utf8Bytes(json) > PROFILE_CACHE_MAX_BYTES) {
+    // Too big for SecureStore: keep it in memory only, drop any older copy.
+    SecureStore.deleteItemAsync(PROFILE_CACHE_KEY).catch(() => {});
+    return;
+  }
+  SecureStore.setItemAsync(PROFILE_CACHE_KEY, json).catch(() => {});
+}
+
+// The saved copy, only if it belongs to the signed-in account; else null.
+async function loadSavedProfile(): Promise<SavedProfile | null> {
+  const token = await readIdToken().catch(() => null);
+  const sub = token ? tokenSubject(token) : null;
+  if (!sub) return null;
+  if (profileMemory?.userId === sub) return profileMemory;
+  try {
+    const raw = await SecureStore.getItemAsync(PROFILE_CACHE_KEY);
+    const saved = raw ? trimProfile(JSON.parse(raw)) : null;
+    return saved?.userId === sub ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function MenuRow({ icon: RowIcon, label, onPress, danger }: {
   icon: Icon; label: string; onPress: () => void; danger?: boolean;
 }) {
@@ -67,21 +132,30 @@ export default function ProfileScreen() {
   const [uploading, setUploading] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  // Render nothing for this screen until the API confirms the user's profile.
-  // Showing the cached profile first caused brief flashes of the *previous*
-  // user's photo/name/genres after a sign-out + sign-in as a different account.
-  // The existing loading-state UI handles the brief blank window.
+  // Show the saved copy right away, then refresh from /profile. The copy is
+  // only used when its userId matches the signed-in account (token sub), so a
+  // sign-out + sign-in as someone else can't flash the previous user's
+  // photo/name/genres (signOut also wipes bc_profile_cache).
   useEffect(() => {
+    let cancelled = false;
+    let gotFresh = false;
+    loadSavedProfile().then((saved) => {
+      if (cancelled || gotFresh || !saved) return;
+      setUser(saved);
+      setLoading(false);
+    });
     const load = async () => {
       try {
-        const result = await apiGet('/profile');
-        setUser(result);
-        await SecureStore.setItemAsync('bc_profile_cache', JSON.stringify(result));
+        const result = await apiGet<any>('/profile');
+        gotFresh = true;
+        rememberProfile(result);
+        if (!cancelled) setUser(result);
       } catch {} finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     load();
+    return () => { cancelled = true; };
   }, []);
 
   const uploadPhoto = async () => {
@@ -132,7 +206,7 @@ export default function ProfileScreen() {
       );
 
       setUser((prev: any) => prev ? { ...prev, photoUrl: confirmRes.photoUrl } : prev);
-      await SecureStore.setItemAsync('bc_profile_cache', JSON.stringify({ ...user, photoUrl: confirmRes.photoUrl }));
+      if (user) rememberProfile({ ...user, photoUrl: confirmRes.photoUrl });
     } catch {
       Alert.alert('Upload Failed', 'Could not update your photo. Please try again.');
     } finally {

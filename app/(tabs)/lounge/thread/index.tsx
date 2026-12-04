@@ -4,9 +4,9 @@ import {
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
   Platform, Keyboard,
 } from 'react-native';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import type { ScrollViewInstance } from 'react-native';
 import { Image } from 'expo-image';
-import { CaretLeft } from '../../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -200,6 +200,8 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
 
 export default function LoungeThreadScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   const { requireAccount } = useGuest();
   const insets = useSafeAreaInsets();
   const { id, kind, bookWorkId, bookTitle, bookAuthor, bookCover, replyId: replyIdParam } = useLocalSearchParams<{
@@ -450,13 +452,12 @@ export default function LoungeThreadScreen() {
         </View>
       )}
       {/* REPLIES + THREAD CARD (all in one scroll) */}
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView ref={scrollRef} style={styles.replies} contentContainerStyle={styles.repliesContent} showsVerticalScrollIndicator={false}>
         {/* Thread card at top of scroll */}
         <View style={[styles.threadCard, isIrisChat && styles.threadCardIris]}>
           <View style={styles.threadCardHeader}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-              <CaretLeft size={16} color={isIrisChat ? '#9B6B9B' : '#B09A7E'} weight="bold" />
-            </TouchableOpacity>
+            <FloatingBackSpot anchor={backAnchor} />
             <Text style={[styles.threadCardLabel, isIrisChat && styles.threadCardLabelIris]}>
               {isIrisChat ? 'Iris Has Thoughts' : isBookClub ? 'Community Read' : thread.topicLabel ?? 'Discussion'}
             </Text>

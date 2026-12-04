@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
-import { CaretLeft } from '../../../../../components/icons';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../../components/FloatingBackButton';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +26,8 @@ type Prompt = {
 
 export default function MonthlySubmitScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   // Midnight page: light status-bar icons.
   useLightStatusBarWhileFocused();
   const { requireAccount } = useGuest();
@@ -116,11 +118,10 @@ export default function MonthlySubmitScreen() {
       style={[styles.container, { paddingTop: insets.top }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.headerRow}>
-          <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
-            <CaretLeft size={20} color="#C4A882" weight="bold" />
-          </TouchableOpacity>
+          <FloatingBackSpot anchor={backAnchor} />
           <Text style={styles.title} numberOfLines={2}>{prompt.title}</Text>
         </View>
         <Text style={styles.body}>{prompt.body}</Text>

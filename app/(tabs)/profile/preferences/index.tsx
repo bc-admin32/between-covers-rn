@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, ScrollView, Switch,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
-import { CaretLeft } from '../../../../components/icons';
+import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -162,6 +162,8 @@ function MultiChipGroup({ options, value, onChange, danger, max }: {
 
 export default function ReadingPreferencesScreen() {
   const router = useRouter();
+  // Back stays on screen while the page scrolls; pinned where the header's spot is.
+  const backAnchor = useFloatingBackAnchor();
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -267,14 +269,13 @@ export default function ReadingPreferencesScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/profile" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* HEADER */}
         <View style={styles.header}>
           <View style={styles.headerRow}>
-            <TouchableOpacity style={styles.backButton} onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Back">
-              <CaretLeft size={24} color={PF.text} weight="bold" />
-            </TouchableOpacity>
+            <FloatingBackSpot anchor={backAnchor} />
             <Text style={styles.title}>Reading Preferences</Text>
           </View>
           <View style={styles.titleDivider} />

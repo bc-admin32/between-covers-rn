@@ -16,6 +16,7 @@ import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
 import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
+import FloatingBackButton from '../../../../components/FloatingBackButton';
 import { tileLabel } from '../../../../components/playroom/tiles';
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
@@ -167,6 +168,8 @@ export default function AuthorDetailScreen() {
     <View style={[styles.container, playroom && prStyles.page]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
+      {/* Back stays on screen while the page scrolls (RoomHeader keeps its spot). */}
+      {playroom && <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" />}
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: spacing.xl }}
