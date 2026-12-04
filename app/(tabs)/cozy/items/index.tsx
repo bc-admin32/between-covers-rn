@@ -44,7 +44,7 @@ function ctaLabel(category?: string): string {
   switch (category) {
     case 'recipe': return 'View Recipe →';
     case 'playlist': return 'Listen Now →';
-    default: return 'Shop Now →';
+    default: return 'View Details →';
   }
 }
 
@@ -52,6 +52,28 @@ function ctaLink(item: LifestyleItem): string | undefined {
   if (item.category === 'playlist') return item.spotifyLink || item.affiliateLink;
   if (item.category === 'recipe') return undefined;
   return item.affiliateLink;
+}
+
+// Recipes and products open the detail sheet first; playlists go straight
+// to Spotify.
+function opensDetail(item: LifestyleItem): boolean {
+  return item.category !== 'playlist';
+}
+
+// Opens a link exactly as stored (affiliate tags untouched). Universal Links
+// handle Spotify (and most other apps) directly from the https:// URL — no
+// manual scheme conversion needed. WebBrowser is the fallback for the rare
+// case Linking can't resolve a handler.
+async function openExternal(link: string): Promise<void> {
+  try {
+    await Linking.openURL(link);
+  } catch {
+    try {
+      await WebBrowser.openBrowserAsync(link);
+    } catch {
+      // Both failed — silently give up.
+    }
+  }
 }
 
 function PromoCode({ code }: { code: string }) {
@@ -80,8 +102,12 @@ function PromoCode({ code }: { code: string }) {
   );
 }
 
-function RecipeModal({ item, onClose }: { item: LifestyleItem; onClose: () => void }) {
+// Detail sheet for a recipe or a product: photo, full description, promo
+// code, and the shop button. Recipes keep their original wording.
+function ItemDetailModal({ item, onClose }: { item: LifestyleItem; onClose: () => void }) {
   const playroom = usePlayroom();
+  const isRecipe = item.category === 'recipe';
+  const shopLink = isRecipe ? item.affiliateLink : ctaLink(item);
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <TouchableOpacity style={[styles.modalOverlay, playroom && prStyles.overlay]} activeOpacity={1} onPress={onClose} />
@@ -91,22 +117,26 @@ function RecipeModal({ item, onClose }: { item: LifestyleItem; onClose: () => vo
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.recipeContent}>
           {item.imageUrl && (
             <View style={styles.recipeImage}>
-              {/* Always a recipe here (RecipeModal), i.e. a real user upload
-                  (recipe-submissions/) — unlike the generic grid below, no
-                  category check needed. */}
-              <OptimizedImage uri={item.imageUrl} style={styles.recipeImageImg} contentFit="cover" />
+              {/* Recipes are real user uploads (recipe-submissions/) with an
+                  optimized variant; products are admin-curated images with
+                  none, as on the cards. */}
+              {isRecipe ? (
+                <OptimizedImage uri={item.imageUrl} style={styles.recipeImageImg} contentFit="cover" />
+              ) : (
+                <Image source={{ uri: item.imageUrl }} style={styles.recipeImageImg} contentFit="cover" />
+              )}
             </View>
           )}
 
-          <Text style={[styles.recipeLabel, playroom && prStyles.eyebrow]}>🍽️ Recipe</Text>
+          <Text style={[styles.recipeLabel, playroom && prStyles.eyebrow]}>{isRecipe ? '🍽️ Recipe' : '🛍️ Find'}</Text>
           <Text style={[styles.recipeTitle, playroom && prStyles.heading]}>{keepEmojiAttached(item.title)}</Text>
           <View style={styles.recipeDivider} />
 
           {item.description ? (
             <Text style={[styles.recipeBody, playroom && prStyles.body]}>{item.description}</Text>
-          ) : (
+          ) : isRecipe ? (
             <Text style={[styles.recipeEmpty, playroom && prStyles.body]}>Recipe details coming soon.</Text>
-          )}
+          ) : null}
 
           {item.promo?.discountCode && isPromoActive(item.promo?.endDate) && (
             <View style={{ marginTop: spacing.lg }}>
@@ -114,12 +144,15 @@ function RecipeModal({ item, onClose }: { item: LifestyleItem; onClose: () => vo
             </View>
           )}
 
-          {item.affiliateLink && (
+          {!!shopLink && (
             <TouchableOpacity
               style={[styles.shopButton, playroom && prStyles.roseFill]}
-              onPress={() => Linking.openURL(item.affiliateLink!).catch(() => {})}
+              onPress={() => {
+                if (isRecipe) Linking.openURL(shopLink).catch(() => {});
+                else openExternal(shopLink);
+              }}
             >
-              <Text style={[styles.shopButtonText, playroom && prStyles.onRose]}>Shop Ingredients →</Text>
+              <Text style={[styles.shopButtonText, playroom && prStyles.onRose]}>{isRecipe ? 'Shop Ingredients →' : 'Shop Now →'}</Text>
             </TouchableOpacity>
           )}
 
@@ -141,7 +174,7 @@ export default function CozyItemsScreen() {
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<LifestyleItem[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [activeRecipe, setActiveRecipe] = useState<LifestyleItem | null>(null);
+  const [activeItem, setActiveItem] = useState<LifestyleItem | null>(null);
   // PlayRoom months make this Self Care: the month's events (and their
   // recordings) go above the extras. month=previous shows last month (from
   // the archive).
@@ -200,12 +233,13 @@ export default function CozyItemsScreen() {
   const showPromo = !!item.promo?.discountCode && isPromoActive(item.promo?.endDate);
   const actionLink = ctaLink(item);
   const isRecipe = item.category === 'recipe';
+  const hasDetail = opensDetail(item);
 
   return (
     <View key={item.sk ?? i} style={[styles.itemCard, playroom && prStyles.card, wide && styles.itemCardWide]}>
       <TouchableOpacity
         style={[styles.itemCoverWrapper, wide && styles.itemCoverWrapperWide]}
-        onPress={isRecipe ? () => setActiveRecipe(item) : undefined}
+        onPress={hasDetail ? () => setActiveItem(item) : undefined}
       >
         {item.imageUrl ? (
           // Recipe items are community submissions (recipe-submissions/,
@@ -232,25 +266,12 @@ export default function CozyItemsScreen() {
         )}
         {showPromo && <PromoCode code={item.promo!.discountCode!} />}
         <TouchableOpacity
-          style={[styles.ctaButton, playroom && prStyles.roseOutline, (!isRecipe && !actionLink) && styles.ctaButtonDisabled]}
-          onPress={async () => {
-            if (isRecipe) { setActiveRecipe(item); return; }
-            if (!actionLink) return;
-            // Universal Links handle Spotify (and most other apps)
-            // directly from the https:// URL — no manual scheme
-            // conversion needed. WebBrowser is the fallback for
-            // the rare case Linking can't resolve a handler.
-            try {
-              await Linking.openURL(actionLink);
-            } catch {
-              try {
-                await WebBrowser.openBrowserAsync(actionLink);
-              } catch {
-                // Both failed — silently give up.
-              }
-            }
+          style={[styles.ctaButton, playroom && prStyles.roseOutline, (!hasDetail && !actionLink) && styles.ctaButtonDisabled]}
+          onPress={() => {
+            if (hasDetail) { setActiveItem(item); return; }
+            if (actionLink) openExternal(actionLink);
           }}
-          disabled={!isRecipe && !actionLink}
+          disabled={!hasDetail && !actionLink}
         >
           <Text style={[styles.ctaButtonText, playroom && prStyles.eyebrow]}>{ctaLabel(item.category)}</Text>
         </TouchableOpacity>
@@ -263,8 +284,8 @@ export default function CozyItemsScreen() {
     <View style={[styles.container, playroom && prStyles.page, { paddingTop: playroom ? 0 : insets.top }]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
-      {activeRecipe && (
-        <RecipeModal item={activeRecipe} onClose={() => setActiveRecipe(null)} />
+      {activeItem && (
+        <ItemDetailModal item={activeItem} onClose={() => setActiveItem(null)} />
       )}
 
       {/* Classic header and Iris note (the PlayRoom header's intro replaces the note). */}
