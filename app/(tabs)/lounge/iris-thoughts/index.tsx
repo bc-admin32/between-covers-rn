@@ -197,8 +197,8 @@ export default function IrisThoughtsScreen() {
   // replyId: from a reply notification (via /lounge/reply): scroll to and highlight it.
   const { id, title: paramTitle, prompt: paramPrompt, replyId: replyIdParam } = useLocalSearchParams<{ id: string; title: string; prompt: string; replyId?: string }>();
   // Explicitly decode in case Expo Router leaves %23 etc. un-decoded — the
-  // Lambda pk check does a literal startsWith("IRIS#CHAT#") and will reject
-  // any encoded variant.
+  // Lambda pk checks are literal startsWith("THREAD#") / ("IRIS#CHAT#") and
+  // will reject any encoded variant.
   const rawId = Array.isArray(id) ? id[0] : id;
   const threadId = rawId ? decodeURIComponent(rawId) : null;
   const scrollRef = useRef<ScrollViewInstance>(null);

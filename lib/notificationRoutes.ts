@@ -29,12 +29,17 @@ export function routeForNotification(data: NotificationData): string | null {
   return null;
 }
 
-// Iris Thoughts threads have their own screen. Their pk starts with
-// IRIS#CHAT# (the Lambdas check that prefix literally, and reply pushes pass
-// the stored pk through unchanged); everything else, Book Club included, is
-// a regular thread.
+// Iris Has Thoughts threads have their own screen. Their pk is
+// THREAD#iris-<date> (Lounge week threads) or, for older ones, starts with
+// IRIS#CHAT#. Reply pushes pass the stored pk through unchanged, and the
+// Lambdas check these prefixes literally. Everything else, Book Club
+// included, is a regular thread. Without the card's title/prompt params the
+// Iris screen uses the thread's own topicLabel/body.
+const isIrisThoughtsThread = (threadId: string) =>
+  threadId.startsWith('IRIS#CHAT#') || threadId.startsWith('THREAD#iris-');
+
 export function threadRouteForReply(threadId: string, replyId: string | null): string {
-  const base = threadId.startsWith('IRIS#CHAT#') ? '/(tabs)/lounge/iris-thoughts' : '/(tabs)/lounge/thread';
+  const base = isIrisThoughtsThread(threadId) ? '/(tabs)/lounge/iris-thoughts' : '/(tabs)/lounge/thread';
   return (
     `${base}?id=${encodeURIComponent(threadId)}` +
     (replyId ? `&replyId=${encodeURIComponent(replyId)}` : '')
