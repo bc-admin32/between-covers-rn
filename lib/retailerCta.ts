@@ -24,6 +24,10 @@ export type RetailerCTAFields = {
   bookshopUrl?: string | null;
   bookshopValidationStatus?: RetailerValidationStatus | string | null;
   bookshopIsExact?: boolean | null;
+  // Set in admin (Search & Edit): hide that retailer's button.
+  kindleHidden?: boolean | null;
+  audibleHidden?: boolean | null;
+  bookshopHidden?: boolean | null;
 };
 
 export type RetailerCTAState =
@@ -53,6 +57,17 @@ export const RETAILER_PROFILE_ID: Record<RetailerKey, string> = {
   bookshop: 'bookshop',
 };
 
+const HIDDEN_FLAG: Record<RetailerKey, 'kindleHidden' | 'audibleHidden' | 'bookshopHidden'> = {
+  amazonKindle: 'kindleHidden',
+  audible: 'audibleHidden',
+  bookshop: 'bookshopHidden',
+};
+
+// Bookshop links the app uses as-is: one set by hand in admin ('manual'), or
+// an auto link the validator confirmed. Other stored links often point at a
+// different edition, so those get the title+author search instead.
+const BOOKSHOP_TRUSTED = new Set(['manual', 'valid', 'repaired']);
+
 export function getRetailerCTA(
   fields: RetailerCTAFields & { title?: string | null; primaryAuthor?: string | null },
   retailer: RetailerKey,
@@ -60,10 +75,22 @@ export function getRetailerCTA(
   const url = fields[`${retailer}Url`];
   const status = fields[`${retailer}ValidationStatus`] ?? null;
 
-  // Bookshop: stored product URLs key to a different edition's ISBN than ours,
-  // so direct ISBN links mismatch. Route to a title+author search, which
-  // resolves to the book regardless of edition. (/beta-search confirmed live.)
+  if (fields[HIDDEN_FLAG[retailer]] === true) return { visible: false };
+
   if (retailer === 'bookshop') {
+    // The API's link when it's a manual or validated one.
+    if (url && status && BOOKSHOP_TRUSTED.has(status)) {
+      return {
+        visible: true,
+        url,
+        label: LABELS.bookshop.normal,
+        isFallback: false,
+        validationStatus: status,
+      };
+    }
+    // Otherwise a title+author search, which finds the book whatever the
+    // edition (stored product URLs often key to another edition's ISBN).
+    // (/beta-search confirmed live.)
     const rawTitle = (fields.title ?? '')
       .split('|')[0]
       .replace(/\[[^\]]*\]/g, '')
