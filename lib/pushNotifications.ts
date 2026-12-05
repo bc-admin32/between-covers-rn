@@ -57,8 +57,37 @@ async function getAmazonAdmToken(): Promise<string | null> {
   return registerAdmAsync();
 }
 
+// The app's own Android channel. Without it, pushes that arrive while the app
+// is closed land in Firebase's fallback channel at Default importance (no
+// pop-up). The server sends this ID with every Android push, and app.json's
+// expo-notifications defaultChannel names it for pushes that don't (that
+// part needs a native build). A new ID, not the old fallbacks, because
+// Android won't raise an existing channel's importance.
+export const ANDROID_CHANNEL_ID = 'bc_default';
+
 export async function registerForPushNotifications(): Promise<void> {
   try {
+    const platform = detectPlatform();
+
+    // Before the permission request: Android 13+ expects a channel to exist.
+    // Creating one that already exists is a no-op for importance (Android keeps
+    // the member's own settings) and only updates the name. Not on Fire OS:
+    // ADM pushes use their own channel (modules/adm-push). A failure here
+    // mustn't stop token registration.
+    if (platform === 'android') {
+      try {
+        await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
+          name: 'Between Covers',
+          importance: Notifications.AndroidImportance.HIGH,
+          sound: 'default',
+          vibrationPattern: [0, 250, 250, 250],
+          showBadge: true,
+        });
+      } catch (err) {
+        console.warn('Notification channel setup failed:', err);
+      }
+    }
+
     const existing = await Notifications.getPermissionsAsync();
     let finalStatus = existing.status;
 
@@ -71,8 +100,6 @@ export async function registerForPushNotifications(): Promise<void> {
       console.log('Push notification permission not granted');
       return;
     }
-
-    const platform = detectPlatform();
 
     // Fire OS has no Google Play Services, so getDevicePushTokenAsync() (FCM)
     // always throws there — route to the ADM native module instead. That

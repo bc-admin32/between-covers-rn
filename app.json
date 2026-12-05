@@ -109,7 +109,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#B83255"
+          "color": "#B83255",
+          "defaultChannel": "bc_default"
         }
       ],
       "./plugins/withAdmApiKey",
