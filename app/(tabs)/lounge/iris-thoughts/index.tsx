@@ -20,7 +20,9 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
-import { confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE } from '../../../../components/lounge/deletePost';
+import {
+  apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
+} from '../../../../components/lounge/deletePost';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -33,8 +35,9 @@ type Reply = {
   anonymous?: boolean;
   mediaUrl: string | null; reactions: Reaction[]; createdAt: string; isOwn: boolean;
   spoiler?: boolean;
-  // Delete needs sk; canDelete is decided by the server.
-  sk?: string; canDelete?: boolean;
+  // Edit and delete need sk; canEdit / canDelete are decided by the server
+  // (own post, within 30 minutes).
+  sk?: string; canEdit?: boolean; canDelete?: boolean; editedAt?: string | null;
 };
 type Thread = {
   threadId: string; topicLabel: string | null; body: string | null;
@@ -99,9 +102,10 @@ function ReactionBar({ replyId, reactions, onReact }: { replyId: string; reactio
   );
 }
 
-function MessageBubble({ reply, onReact, threadId, onBlock, onDelete, onToast, revealed, onReveal }: {
+function MessageBubble({ reply, onReact, threadId, onBlock, onEdit, onDelete, onToast, revealed, onReveal }: {
   reply: Reply; onReact: (replyId: string, emoji: string) => void;
-  threadId: string; onBlock: (userId: string) => void; onDelete: (reply: Reply) => void; onToast: (msg: string) => void;
+  threadId: string; onBlock: (userId: string) => void;
+  onEdit: (reply: Reply) => void; onDelete: (reply: Reply) => void; onToast: (msg: string) => void;
   revealed: boolean; onReveal: (replyId: string) => void;
 }) {
   const isIris = reply.userId === 'IRIS';
@@ -150,11 +154,23 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onDelete, onToast, r
           )}
         </View>
         <View style={styles.userBubbleFooter}>
-          <Text style={styles.userBubbleTime}>{timeAgo(reply.createdAt)}</Text>
-          {reply.canDelete === true && !!reply.sk && (
-            <TouchableOpacity onPress={() => onDelete(reply)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-              <Text style={styles.deleteText}>Delete</Text>
-            </TouchableOpacity>
+          <Text style={styles.userBubbleTime}>
+            {timeAgo(reply.createdAt)}{reply.editedAt ? ' · edited' : ''}
+          </Text>
+          {/* Own posts: Edit / Delete while the server allows them (sk needed). */}
+          {!!reply.sk && (reply.canEdit === true || reply.canDelete === true) && (
+            <View style={styles.ownActions}>
+              {reply.canEdit === true && (
+                <TouchableOpacity onPress={() => onEdit(reply)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.deleteText}>Edit</Text>
+                </TouchableOpacity>
+              )}
+              {reply.canDelete === true && (
+                <TouchableOpacity onPress={() => onDelete(reply)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Text style={styles.deleteText}>Delete</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           )}
           {!reply.isOwn && (
             <PostMenu
@@ -244,6 +260,74 @@ export default function IrisThoughtsScreen() {
     });
   }, [threadId, showToast]);
 
+  // Reload: after posting (the post response has no sk / canEdit / canDelete)
+  // and after the server says a post is gone.
+  const reloadThread = useCallback(() => {
+    if (!threadId) return;
+    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
+      .then((res) => {
+        setThread(res.thread);
+        setReplies(res.replies);
+        setNextKey(res.nextKey);
+      })
+      .catch(() => {});
+  }, [threadId]);
+
+  // Edit: same endpoint and behaviour as the thread screen. No spoiler field
+  // is sent, so the post keeps whatever spoiler flag it has.
+  const [editingReply, setEditingReply] = useState<Reply | null>(null);
+  const [editText, setEditText] = useState('');
+  const [editSubmitting, setEditSubmitting] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const closeEditor = useCallback(() => {
+    setEditingReply(null);
+    setEditText('');
+    setEditError(null);
+  }, []);
+
+  const handleEdit = useCallback((reply: Reply) => {
+    if (requireAccount('reply', { source: 'lounge_reply' })) return;
+    setEditingReply(reply);
+    setEditText(reply.body ?? '');
+    setEditError(null);
+  }, [requireAccount]);
+
+  const submitEdit = async () => {
+    if (!editingReply || !editingReply.sk || !editText.trim() || editSubmitting || !threadId) return;
+    if (requireAccount('reply', { source: 'lounge_reply' })) return;
+    const target = editingReply;
+    setEditError(null);
+    setEditSubmitting(true);
+    try {
+      const res = await apiPost<{ result: string; message?: string; reply?: { replyId: string; body: string; editedAt: string; canEdit: boolean } }>(
+        '/lounge/thread/edit',
+        { threadId, replyId: target.replyId, sk: target.sk, content: editText.trim() }
+      );
+      if (res.result === 'updated' && res.reply) {
+        setReplies((prev) => prev.map((r) => r.replyId === target.replyId
+          ? { ...r, body: res.reply!.body, editedAt: res.reply!.editedAt, canEdit: res.reply!.canEdit }
+          : r));
+        closeEditor();
+      } else if (res.result === 'rejected_minor') {
+        setEditError(res.message ?? "That edit didn't quite fit the vibe — give it another go! 💛");
+      } else {
+        setEditError("Couldn't save your edit. Please try again.");
+      }
+    } catch (err) {
+      if (isThreadClosedError(err)) { setClosedNow(true); closeEditor(); }
+      else if (apiErrorStatus(err) === 409) {
+        // "This post was deleted.": close the editor and refresh.
+        closeEditor();
+        showToast(apiErrorMessage(err, 'This post was deleted.'));
+        reloadThread();
+      }
+      else setEditError(apiErrorMessage(err, "Couldn't save your edit. Please try again."));
+    } finally {
+      setEditSubmitting(false);
+    }
+  };
+
   useEffect(() => {
     if (!threadId) { setLoading(false); return; }
     apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
@@ -314,6 +398,9 @@ export default function IrisThoughtsScreen() {
         setReplies((prev) => [...prev, { ...res.reply!, reactions: res.reply!.reactions ?? [] }]);
         setText('');
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+        // As on the thread screen: refresh so the new post gets sk / canEdit /
+        // canDelete (Edit and Delete need them).
+        setTimeout(reloadThread, 1200);
       } else if (res.result === 'rejected_minor') {
         setSubmitError("That didn't quite fit the vibe — give it another go! 💛");
       } else {
@@ -380,8 +467,35 @@ export default function IrisThoughtsScreen() {
           ) : (
             visibleReplies.map((reply) => (
               <ReplyAnchor key={reply.replyId} replyId={reply.replyId} anchor={replyAnchor}>
-                <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onDelete={handleDelete} onToast={showToast}
-                  revealed={isRevealed(reply.replyId)} onReveal={reveal} />
+                {editingReply?.replyId === reply.replyId ? (
+                  <View style={styles.editContainer}>
+                    <TextInput
+                      value={editText}
+                      onChangeText={setEditText}
+                      multiline
+                      autoFocus
+                      style={styles.editInput}
+                      placeholderTextColor="#C4B5A5"
+                    />
+                    <View style={styles.editActions}>
+                      <TouchableOpacity onPress={closeEditor} style={styles.editCancelButton} disabled={editSubmitting}>
+                        <Text style={styles.editCancelText}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={submitEdit}
+                        style={[styles.editSaveButton, (editSubmitting || !editText.trim()) && styles.editSaveButtonDisabled]}
+                        disabled={editSubmitting || !editText.trim()}
+                      >
+                        <Text style={styles.editSaveText}>{editSubmitting ? 'Saving…' : 'Save'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {editError ? <Text style={styles.editErrorText}>{editError}</Text> : null}
+                  </View>
+                ) : (
+                  <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock}
+                    onEdit={handleEdit} onDelete={handleDelete} onToast={showToast}
+                    revealed={isRevealed(reply.replyId)} onReveal={reveal} />
+                )}
               </ReplyAnchor>
             ))
           )}
@@ -476,6 +590,17 @@ const styles = StyleSheet.create({
   userBubbleFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xs },
   userBubbleTime: { fontSize: 10, color: '#C4A882', fontFamily: 'Nunito_400Regular' },
   deleteText: { fontSize: 11, color: '#C4A882', fontFamily: 'Nunito_600SemiBold' },
+  ownActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  // Inline editor for an own post (dark screen).
+  editContainer: { marginBottom: spacing.md, backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: 16, padding: spacing.sm, borderWidth: 1, borderColor: 'rgba(196,168,130,0.3)' },
+  editInput: { backgroundColor: '#FDFAF6', borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: 14, color: '#3A2C28', minHeight: 60, maxHeight: 160, textAlignVertical: 'top' },
+  editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
+  editCancelButton: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
+  editCancelText: { fontSize: 13, color: '#C4A882', fontFamily: 'Nunito_600SemiBold' },
+  editSaveButton: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8, backgroundColor: '#B83255' },
+  editSaveButtonDisabled: { backgroundColor: '#6A5969' },
+  editSaveText: { fontSize: 13, color: '#fff', fontFamily: 'Nunito_700Bold' },
+  editErrorText: { fontSize: 12, color: '#F5A3BC', marginTop: spacing.xs },
   bubbleMedia: { width: '100%', height: 180, borderRadius: 12, marginTop: spacing.sm },
   reactionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   reactionButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: '#F5F0EB', borderWidth: 1, borderColor: 'transparent' },
