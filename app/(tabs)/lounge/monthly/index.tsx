@@ -1,6 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity, ScrollView,
+  View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
 import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
@@ -11,6 +11,8 @@ import { apiGet, apiPost } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { usePlayroom } from '../../../../lib/playroomPage';
+import { confirmDeletePost } from '../../../../components/lounge/deletePost';
+import { editConfession, deleteConfession } from '../../../../components/lounge/confessionActions';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -21,6 +23,10 @@ type Submission = {
   createdAt: string;
   isOwn: boolean;
   reactions: Reaction[];
+  // Own, published, within 30 minutes (server-decided).
+  canEdit?: boolean;
+  canDelete?: boolean;
+  editedAt?: string | null;
 };
 
 function timeAgo(iso: string): string {
@@ -35,16 +41,95 @@ function timeAgo(iso: string): string {
   return `${days}d ago`;
 }
 
-function ConfessionCard({ submission, onReact }: {
+function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, onGone }: {
   submission: Submission;
+  promptId: string;
   onReact: (sk: string, emoji: string) => void;
+  onUpdated: (sk: string, content: string, editedAt: string) => void;
+  onDelete: (submission: Submission) => void;
+  // Deleted meanwhile (409): remove it and refresh.
+  onGone: (sk: string, message: string) => void;
 }) {
   const [showEmojiTray, setShowEmojiTray] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [editText, setEditText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+
+  const startEdit = () => {
+    setEditText(submission.content);
+    setEditError(null);
+    setEditing(true);
+  };
+
+  const saveEdit = async () => {
+    if (saving || !editText.trim()) return;
+    setSaving(true);
+    setEditError(null);
+    const result = await editConfession(promptId, submission.sk, editText.trim());
+    setSaving(false);
+    if (result.kind === 'updated') {
+      onUpdated(submission.sk, result.content, result.editedAt);
+      setEditing(false);
+    } else if (result.kind === 'gone') {
+      setEditing(false);
+      onGone(submission.sk, result.message);
+    } else {
+      // Refused or an error: the original stays.
+      setEditError(result.message);
+    }
+  };
+
+  if (editing) {
+    return (
+      <View style={styles.confessionCard}>
+        <TextInput
+          value={editText}
+          onChangeText={setEditText}
+          multiline
+          autoFocus
+          style={styles.editInput}
+          placeholderTextColor="rgba(196,168,130,0.5)"
+        />
+        {editError && <Text style={styles.editError}>{editError}</Text>}
+        <View style={styles.editActions}>
+          <TouchableOpacity onPress={() => setEditing(false)} style={styles.editCancelButton} disabled={saving}>
+            <Text style={styles.editCancelText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={saveEdit}
+            style={[styles.editSaveButton, (saving || !editText.trim()) && styles.editSaveButtonDisabled]}
+            disabled={saving || !editText.trim()}
+          >
+            <Text style={styles.editSaveText}>{saving ? 'Saving…' : 'Save'}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.confessionCard}>
       <Text style={styles.confessionText}>{submission.content}</Text>
-      <Text style={styles.confessionTime}>{timeAgo(submission.createdAt)}</Text>
+      <Text style={styles.confessionTime}>
+        {timeAgo(submission.createdAt)}{submission.editedAt ? ' · edited' : ''}
+      </Text>
+
+      {/* Own confession: Edit / Delete while the server allows them. */}
+      {submission.isOwn && (submission.canEdit === true || submission.canDelete === true) && (
+        <View style={styles.ownActions}>
+          {submission.canEdit === true && (
+            <TouchableOpacity onPress={startEdit} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.ownActionText}>Edit</Text>
+            </TouchableOpacity>
+          )}
+          {submission.canDelete === true && (
+            <TouchableOpacity onPress={() => onDelete(submission)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.ownActionText}>Delete</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
 
       {submission.reactions?.length > 0 && (
         <View style={styles.reactionBar}>
@@ -95,13 +180,54 @@ export default function MonthlyWallScreen() {
   const title = usePlayroom() ? 'Behind Closed Doors' : 'Confession Wall';
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  const loadSubmissions = useCallback(() => {
+    if (!promptId) return Promise.resolve();
+    return apiGet<{ submissions: Submission[] }>(`/lounge/monthly/submissions?promptId=${promptId}`)
+      .then((res) => setSubmissions(res.submissions ?? []))
+      .catch(() => {});
+  }, [promptId]);
 
   useEffect(() => {
     if (!promptId) return;
-    apiGet<{ submissions: Submission[] }>(`/lounge/monthly/submissions?promptId=${promptId}`)
-      .then((res) => setSubmissions(res.submissions ?? []))
-      .finally(() => setLoading(false));
-  }, [promptId]);
+    loadSubmissions().finally(() => setLoading(false));
+  }, [promptId, loadSubmissions]);
+
+  const handleUpdated = useCallback((sk: string, content: string, editedAt: string) => {
+    setSubmissions((prev) => prev.map((s) => (s.sk === sk ? { ...s, content, editedAt } : s)));
+  }, []);
+
+  // Deleted meanwhile (409 on edit or delete): remove it, say so, refresh.
+  const handleGone = useCallback((sk: string, message: string) => {
+    setSubmissions((prev) => prev.filter((s) => s.sk !== sk));
+    showToast(message);
+    loadSubmissions();
+  }, [showToast, loadSubmissions]);
+
+  // The wall shows no count; the Lounge cards' count and the submit box come
+  // back with the Lounge's refresh when the member returns there.
+  const handleDelete = useCallback((submission: Submission) => {
+    if (!promptId) return;
+    confirmDeletePost(async () => {
+      const result = await deleteConfession(promptId, submission.sk);
+      if (!result.removed) { showToast(result.message); return; }
+      if (result.deletedNow) {
+        setSubmissions((prev) => prev.filter((s) => s.sk !== submission.sk));
+        showToast(result.message);
+      } else {
+        handleGone(submission.sk, result.message);
+      }
+    });
+  }, [promptId, showToast, handleGone]);
 
   const handleReact = useCallback(async (sk: string, emoji: string) => {
     if (requireAccount('react', { source: 'confession' })) return;
@@ -122,6 +248,11 @@ export default function MonthlyWallScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
+      {toast && (
+        <View style={[styles.toast, { top: insets.top + spacing.sm }]} pointerEvents="none">
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
       <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         <View style={styles.header}>
@@ -140,7 +271,15 @@ export default function MonthlyWallScreen() {
         ) : (
           <View style={styles.list}>
             {submissions.map((s) => (
-              <ConfessionCard key={s.sk} submission={s} onReact={handleReact} />
+              <ConfessionCard
+                key={s.sk}
+                submission={s}
+                promptId={promptId!}
+                onReact={handleReact}
+                onUpdated={handleUpdated}
+                onDelete={handleDelete}
+                onGone={handleGone}
+              />
             ))}
           </View>
         )}
@@ -172,4 +311,25 @@ const styles = StyleSheet.create({
   emojiTray: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.sm },
   emojiButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.08)', alignItems: 'center', justifyContent: 'center' },
   emojiText: { fontSize: 18 },
+  // Own confession: Edit / Delete and the inline editor.
+  ownActions: { flexDirection: 'row', gap: spacing.md, marginBottom: spacing.xs },
+  ownActionText: { fontSize: 11, color: 'rgba(196,168,130,0.85)', fontFamily: 'Nunito_600SemiBold' },
+  editInput: {
+    backgroundColor: 'rgba(253,250,246,0.07)', borderRadius: radius.md, borderWidth: 1,
+    borderColor: 'rgba(196,168,130,0.3)', padding: spacing.md, fontSize: 15, color: '#FDFAF6',
+    fontStyle: 'italic', lineHeight: 22, minHeight: 100, maxHeight: 220, textAlignVertical: 'top',
+  },
+  editError: { fontSize: 12, color: '#F5A3BC', marginTop: spacing.xs },
+  editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
+  editCancelButton: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
+  editCancelText: { fontSize: 13, fontWeight: '600', color: '#C4A882' },
+  editSaveButton: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8, backgroundColor: '#B83255' },
+  editSaveButtonDisabled: { backgroundColor: '#6A5969' },
+  editSaveText: { fontSize: 13, fontWeight: '600', color: '#fff' },
+  toast: {
+    position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 10,
+    backgroundColor: 'rgba(253,250,246,0.95)', borderRadius: 12,
+    paddingHorizontal: spacing.md, paddingVertical: spacing.sm,
+  },
+  toastText: { fontSize: 13, color: '#1A1A2E', fontFamily: 'Nunito_600SemiBold', textAlign: 'center' },
 });
