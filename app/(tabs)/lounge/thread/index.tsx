@@ -26,9 +26,11 @@ const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '�
 type Reaction = { emoji: string; count: number; reactedByMe: boolean };
 // spoiler: the quoted reply is a spoiler — bodySnippet is never sent or shown.
 type ReplyTo = { replyId: string; displayName: string; bodySnippet: string | null; spoiler?: boolean };
+// Anonymous replies come back with userId, displayName and avatarUrl null.
 type Reply = {
-  replyId: string; sk: string; threadId: string; userId: string;
-  displayName: string; avatarUrl: string | null; body: string | null;
+  replyId: string; sk: string; threadId: string; userId: string | null;
+  displayName: string | null; avatarUrl: string | null; body: string | null;
+  anonymous?: boolean;
   mediaUrl: string | null; gifUrl: string | null; replyTo: ReplyTo | null;
   reactions: Reaction[]; createdAt: string; editedAt: string | null;
   isOwn: boolean; canEdit: boolean; spoiler?: boolean;
@@ -43,11 +45,24 @@ type Thread = {
   createdAt: string; expiresAt: string | null; isOwn: boolean; status?: string;
   // Set once the discussion is closed (e.g. the Book Club at month end).
   closed?: boolean;
+  // Admin's "Allow Anonymous Posts": members may post top-level posts anonymously.
+  allowsAnonymous?: boolean;
 };
 type ThreadResponse = { thread: Thread; replies: Reply[]; count: number; nextKey: string | null };
 type ThreadBook = { workId: string; title: string; author: string; coverUrl: string | null };
 
 const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+const ANONYMOUS_NAME = 'Anonymous';
+const isAnonymous = (r: Pick<Reply, 'anonymous' | 'userId'>) => !!r.anonymous || r.userId === null;
+// What to call a reply's author: "Anonymous" when the server withheld the name.
+const authorName = (r: Pick<Reply, 'anonymous' | 'userId' | 'displayName'>) =>
+  isAnonymous(r) ? ANONYMOUS_NAME : (r.displayName ?? ANONYMOUS_NAME);
+// Quoted names are set by the server ("Anonymous" when the parent is anonymous).
+const quotedName = (name: string | null | undefined) =>
+  !name || name === ANONYMOUS_NAME ? ANONYMOUS_NAME : `@${name}`;
+// Blocking hides by userId; anonymous replies have none and are never hidden here.
+const isBlocked = (r: Pick<Reply, 'userId'>, blocked: string[]) => r.userId !== null && blocked.includes(r.userId);
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -64,13 +79,20 @@ function getInitials(name: string): string {
   return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
 }
 
-function Avatar({ url, name, size = 34, isIris = false }: { url: string | null; name: string; size?: number; isIris?: boolean }) {
+function Avatar({ url, name, size = 34, isIris = false, anonymous = false }: { url: string | null; name: string; size?: number; isIris?: boolean; anonymous?: boolean }) {
   // Iris's picture opens a chat with her.
   const router = useRouter();
   if (isIris) return (
     <TouchableOpacity onPress={() => router.push('/iris/chat?from=lounge/thread' as any)} accessibilityRole="button" accessibilityLabel="Chat with Iris">
       <Image source={{ uri: IRIS_AVATAR }} style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: 2, borderColor: '#E8D5E5' }} />
     </TouchableOpacity>
+  );
+  // Anonymous: a plain circle, no photo or initials.
+  if (anonymous) return (
+    <View
+      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#DDD5C4' }}
+      accessibilityLabel={ANONYMOUS_NAME}
+    />
   );
   // User's own avatar — a real upload (profile-photos/), unlike the static Iris asset above.
   if (url) return <OptimizedImage uri={url} style={{ width: size, height: size, borderRadius: size / 2 }} />;
@@ -106,24 +128,26 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
   threadId: string; revealed: boolean; onReveal: (replyId: string) => void;
 }) {
   const isIris = reply.userId === 'IRIS';
+  const anonymous = isAnonymous(reply);
+  const name = authorName(reply);
   const [showEmojiTray, setShowEmojiTray] = useState(false);
   // Others' spoilers stay covered (text + image) until tapped; own ones never are.
   const covered = !!reply.spoiler && !reply.isOwn && !revealed;
 
   return (
     <View style={styles.replyRow}>
-      <Avatar url={reply.avatarUrl} name={reply.displayName} size={34} isIris={isIris} />
+      <Avatar url={reply.avatarUrl} name={name} size={34} isIris={isIris} anonymous={anonymous} />
       <View style={styles.replyContent}>
         {reply.replyTo && (
           <View style={styles.replyToBar}>
             <View style={styles.replyToLine} />
             {reply.replyTo.spoiler ? (
               <Text style={styles.replyToText}>
-                ↩ Replying to <Text style={styles.replyToName}>@{reply.replyTo.displayName}</Text> · spoiler
+                ↩ Replying to <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text> · spoiler
               </Text>
             ) : (
               <Text style={styles.replyToText}>
-                <Text style={styles.replyToName}>↩ @{reply.replyTo.displayName}</Text>
+                <Text style={styles.replyToName}>↩ {quotedName(reply.replyTo.displayName)}</Text>
                 {reply.replyTo.bodySnippet && ` ${reply.replyTo.bodySnippet}`}
               </Text>
             )}
@@ -132,8 +156,9 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
         <View style={[styles.bubble, isIris ? styles.irisBubble : styles.userBubble]}>
           <View style={styles.bubbleHeader}>
             <Text style={[styles.bubbleName, isIris && styles.irisBubbleName]}>
-              {isIris ? 'Iris' : reply.displayName}
-              {reply.isOwn && !isIris && <Text style={styles.youLabel}> · you</Text>}
+              {isIris ? 'Iris' : name}
+              {/* Own anonymous posts read just "Anonymous", as others see them. */}
+              {reply.isOwn && !isIris && !anonymous && <Text style={styles.youLabel}> · you</Text>}
             </Text>
             <Text style={styles.bubbleTime}>{timeAgo(reply.createdAt)}</Text>
             {reply.editedAt && <Text style={styles.editedLabel}> · edited</Text>}
@@ -170,7 +195,7 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
               threadId={threadId}
               replyId={reply.replyId}
               targetUserId={reply.userId}
-              displayName={reply.displayName}
+              displayName={name}
               isOwn={false}
               onBlocked={onBlock}
               onToast={onToast}
@@ -246,6 +271,8 @@ export default function LoungeThreadScreen() {
   // Spoiler flag for the composer and for the reply being edited.
   const [spoiler, setSpoiler] = useState(false);
   const [editSpoiler, setEditSpoiler] = useState(false);
+  // Composer's "Post anonymously" (top-level posts only; never on a direct reply).
+  const [postAnonymous, setPostAnonymous] = useState(false);
   const { isRevealed, reveal } = useSpoilerReveal();
   const [blockedUsers, setBlockedUsers] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
@@ -274,6 +301,8 @@ export default function LoungeThreadScreen() {
   }, []);
 
   const handleBlock = useCallback((userId: string) => {
+    // Never block on a missing userId: it would hide every anonymous reply.
+    if (!userId) return;
     setBlockedUsers((prev) => [...prev, userId]);
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
   }, []);
@@ -303,7 +332,7 @@ export default function LoungeThreadScreen() {
     scrollRef,
     targetReplyId,
     !loading && !!thread,
-    replies.filter((r) => !blockedUsers.includes(r.userId)).map((r) => r.replyId),
+    replies.filter((r) => !isBlocked(r, blockedUsers)).map((r) => r.replyId),
   );
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
@@ -324,6 +353,8 @@ export default function LoungeThreadScreen() {
     if (requireAccount('reply', { source: replySource })) return;
     Haptics.selectionAsync();
     setReplyingTo(reply);
+    // Direct replies are never anonymous.
+    setPostAnonymous(false);
   }, [requireAccount, replySource]);
 
   const handleEdit = useCallback((reply: Reply) => {
@@ -357,17 +388,27 @@ export default function LoungeThreadScreen() {
         displayName: replyingTo.displayName,
         bodySnippet: replyingTo.body ? replyingTo.body.slice(0, 120) : null,
       }) : null;
+      // Top-level only, and only where the discussion allows it (the server
+      // rejects it anywhere else).
+      const sentAnonymous = postAnonymous && !replyingTo && !!thread?.allowsAnonymous;
 
       const res = await apiPost<{ result: string; message: string; reply?: Reply }>(
         '/lounge/thread/reply',
         // Spoiler marking is for the Community Read only.
-        { threadId, content: text.trim(), replyTo: replyToPayload, ...(isBookClub && spoiler ? { spoiler: true } : {}) }
+        {
+          threadId, content: text.trim(), replyTo: replyToPayload,
+          ...(isBookClub && spoiler ? { spoiler: true } : {}),
+          ...(sentAnonymous ? { anonymous: true } : {}),
+        }
       );
 
       if (res.result === 'published' && res.reply) {
-        setReplies((prev) => [...prev, { ...res.reply!, spoiler: res.reply!.spoiler ?? spoiler, reactions: [], editedAt: null, canEdit: true, sk: res.reply!.sk ?? '' }]);
+        // anonymous falls back to what was sent, so a just-posted anonymous post
+        // never flashes the member's name before the refresh below.
+        setReplies((prev) => [...prev, { ...res.reply!, spoiler: res.reply!.spoiler ?? spoiler, anonymous: res.reply!.anonymous ?? sentAnonymous, reactions: [], editedAt: null, canEdit: true, sk: res.reply!.sk ?? '' }]);
         setText('');
         setSpoiler(false);
+        setPostAnonymous(false);
         setReplyingTo(null);
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
         // Refresh in background to populate sk on newly posted replies (required for edits)
@@ -438,7 +479,9 @@ export default function LoungeThreadScreen() {
   const authorIsIris = isIrisChat || thread.authorId === 'IRIS';
   const isClosed = thread.status === 'closed' || thread.closed === true;
 
-  const visibleReplies = replies.filter((r) => !blockedUsers.includes(r.userId));
+  const visibleReplies = replies.filter((r) => !isBlocked(r, blockedUsers));
+  // "Post anonymously": top-level posts only, in discussions that allow it.
+  const canPostAnonymously = !!thread.allowsAnonymous && !replyingTo;
 
   return (
     <KeyboardAvoidingView
@@ -554,7 +597,7 @@ export default function LoungeThreadScreen() {
           {replyingTo && (
             <View style={styles.replyingToBar}>
               <Text style={styles.replyingToText}>
-                ↩ Replying to <Text style={styles.replyingToName}>@{replyingTo.displayName}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
+                ↩ Replying to <Text style={styles.replyingToName}>{isAnonymous(replyingTo) ? ANONYMOUS_NAME : `@${authorName(replyingTo)}`}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
               </Text>
               <TouchableOpacity onPress={() => setReplyingTo(null)}>
                 <Text style={styles.replyingToClose}>✕</Text>
@@ -586,6 +629,23 @@ export default function LoungeThreadScreen() {
             </View>
           )}
 
+          {/* Post anonymously: top-level posts in discussions that allow it. */}
+          {canPostAnonymously && (
+            <View style={styles.composerMeta}>
+              <TouchableOpacity
+                onPress={() => setPostAnonymous((v) => !v)}
+                disabled={submitting}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: postAnonymous, disabled: submitting }}
+                style={[styles.anonToggle, postAnonymous && styles.anonToggleOn]}
+              >
+                <Text style={[styles.anonToggleText, postAnonymous && styles.anonToggleTextOn]}>
+                  {postAnonymous ? '🔒 Posting anonymously' : '🔒 Post anonymously'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           <View style={styles.composerRow}>
             <TouchableOpacity
               style={[styles.composerButton, showEmojiTray && styles.composerButtonActive]}
@@ -597,7 +657,9 @@ export default function LoungeThreadScreen() {
             <TextInput
               value={text}
               onChangeText={setText}
-              placeholder={replyingTo ? `Reply to @${replyingTo.displayName}…` : 'Add to the conversation…'}
+              placeholder={replyingTo
+                ? (isAnonymous(replyingTo) ? `Reply to ${ANONYMOUS_NAME}…` : `Reply to @${authorName(replyingTo)}…`)
+                : 'Add to the conversation…'}
               placeholderTextColor="#C4B5A5"
               multiline
               style={styles.composerInput}
@@ -677,6 +739,11 @@ const styles = StyleSheet.create({
   editInput: { backgroundColor: '#FDFAF6', borderRadius: radius.md, borderWidth: 1, borderColor: '#B83255', padding: spacing.md, fontSize: 14, color: '#3A2C28', minHeight: 80 },
   editSpoilerRow: { marginTop: spacing.sm },
   composerMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
+  // Matches the spoiler toggle (components/lounge/Spoiler.tsx).
+  anonToggle: { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1, borderColor: '#DDD5C4', backgroundColor: '#FDFAF6' },
+  anonToggleOn: { borderColor: '#B83255', backgroundColor: '#FDF0F4' },
+  anonToggleText: { fontSize: 11, color: '#9C8F7E', fontFamily: 'Nunito_600SemiBold' },
+  anonToggleTextOn: { color: '#B83255', fontFamily: 'Nunito_700Bold' },
   composerHint: { flex: 1, minWidth: 160, fontSize: 11, color: '#B09A7E', fontFamily: 'Nunito_400Regular_Italic' },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
   editCancelButton: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: '#F5F0EB' },

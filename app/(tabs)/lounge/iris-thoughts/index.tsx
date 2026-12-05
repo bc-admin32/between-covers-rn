@@ -24,9 +24,12 @@ import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/Reply
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
 type Reaction = { emoji: string; count: number; reactedByMe: boolean };
+// Anonymous replies come back with userId, displayName and avatarUrl null
+// (no posting option here, but the replies endpoint is shared with discussions).
 type Reply = {
-  replyId: string; threadId: string; userId: string;
-  displayName: string; avatarUrl: string | null; body: string | null;
+  replyId: string; threadId: string; userId: string | null;
+  displayName: string | null; avatarUrl: string | null; body: string | null;
+  anonymous?: boolean;
   mediaUrl: string | null; reactions: Reaction[]; createdAt: string; isOwn: boolean;
   spoiler?: boolean;
 };
@@ -54,7 +57,9 @@ function getInitials(name: string): string {
   return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
 }
 
-function Avatar({ url, name, size = 30, isIris = false }: { url: string | null; name: string; size?: number; isIris?: boolean }) {
+const isAnonymous = (r: Pick<Reply, 'anonymous' | 'userId'>) => !!r.anonymous || r.userId === null;
+
+function Avatar({ url, name, size = 30, isIris = false, anonymous = false }: { url: string | null; name: string; size?: number; isIris?: boolean; anonymous?: boolean }) {
   // Iris's picture opens a chat with her.
   const router = useRouter();
   if (isIris) return (
@@ -62,6 +67,8 @@ function Avatar({ url, name, size = 30, isIris = false }: { url: string | null; 
       <Image source={{ uri: IRIS_AVATAR }} style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: 2, borderColor: '#E8D5E5' }} />
     </TouchableOpacity>
   );
+  // Anonymous: a plain circle, no photo or initials.
+  if (anonymous) return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#6A5969' }} accessibilityLabel="Anonymous" />;
   // User's own avatar — a real upload (profile-photos/), unlike the static Iris asset above.
   if (url) return <OptimizedImage uri={url} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
@@ -95,6 +102,8 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onToast, revealed, o
   revealed: boolean; onReveal: (replyId: string) => void;
 }) {
   const isIris = reply.userId === 'IRIS';
+  const anonymous = isAnonymous(reply);
+  const name = anonymous ? 'Anonymous' : (reply.displayName ?? 'Anonymous');
   // Others' spoilers stay covered (text + image) until tapped; own ones never are.
   const covered = !!reply.spoiler && !reply.isOwn && !revealed;
 
@@ -123,10 +132,10 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onToast, revealed, o
 
   return (
     <View style={styles.userBubbleRow}>
-      <Avatar url={reply.avatarUrl} name={reply.displayName} size={30} />
+      <Avatar url={reply.avatarUrl} name={name} size={30} anonymous={anonymous} />
       <View style={styles.userBubbleContent}>
         <View style={[styles.userBubble, reply.isOwn && styles.userBubbleOwn]}>
-          <Text style={styles.userBubbleName}>{reply.isOwn ? 'you' : reply.displayName}</Text>
+          <Text style={styles.userBubbleName}>{reply.isOwn && !anonymous ? 'you' : name}</Text>
           {!!reply.spoiler && !covered && <SpoilerTag tone="dark" />}
           {covered ? (
             <SpoilerCover tone="dark" onReveal={() => onReveal(reply.replyId)} />
@@ -144,7 +153,7 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onToast, revealed, o
               threadId={threadId}
               replyId={reply.replyId}
               targetUserId={reply.userId}
-              displayName={reply.displayName}
+              displayName={name}
               isOwn={false}
               onBlocked={onBlock}
               onToast={onToast}
@@ -208,6 +217,8 @@ export default function IrisThoughtsScreen() {
   }, []);
 
   const handleBlock = useCallback((userId: string) => {
+    // Never block on a missing userId: it would hide every anonymous reply.
+    if (!userId) return;
     setBlockedUsers((prev) => [...prev, userId]);
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
   }, []);
@@ -237,7 +248,7 @@ export default function IrisThoughtsScreen() {
     scrollRef,
     targetReplyId,
     !loading,
-    replies.filter((r) => !blockedUsers.includes(r.userId)).map((r) => r.replyId),
+    replies.filter((r) => !(r.userId !== null && blockedUsers.includes(r.userId))).map((r) => r.replyId),
   );
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
@@ -285,7 +296,7 @@ export default function IrisThoughtsScreen() {
 
   // No full-screen spinner: the header and post render right away from the
   // card's title/prompt (route params); only the replies area waits.
-  const visibleReplies = replies.filter((r) => !blockedUsers.includes(r.userId));
+  const visibleReplies = replies.filter((r) => !(r.userId !== null && blockedUsers.includes(r.userId)));
   const isClosed = closedNow || thread?.closed === true;
 
   return (

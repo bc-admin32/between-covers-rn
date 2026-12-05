@@ -19,7 +19,8 @@ const REPORT_REASONS = [
 type PostMenuProps = {
   threadId: string;
   replyId: string;
-  targetUserId: string;
+  // null on anonymous posts: Report goes by replyId and Block isn't offered.
+  targetUserId: string | null;
   displayName: string;
   isOwn: boolean;
   onBlocked: (userId: string) => void;
@@ -61,6 +62,7 @@ export default function PostMenu({
 
   const handleBlock = async () => {
     setMenuOpen(false);
+    if (!targetUserId) return;
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     try {
       await apiPost('/lounge/block-user', { blockedUserId: targetUserId, action: 'block' });
@@ -96,10 +98,14 @@ export default function PostMenu({
             >
               <Text style={styles.menuItemText}>🚩  Report post</Text>
             </TouchableOpacity>
-            <View style={styles.menuSep} />
-            <TouchableOpacity style={styles.menuItem} onPress={handleBlock}>
-              <Text style={[styles.menuItemText, { color: '#B83255' }]}>🚫  Block {displayName}</Text>
-            </TouchableOpacity>
+            {targetUserId && (
+              <>
+                <View style={styles.menuSep} />
+                <TouchableOpacity style={styles.menuItem} onPress={handleBlock}>
+                  <Text style={[styles.menuItemText, { color: '#B83255' }]}>🚫  Block {displayName}</Text>
+                </TouchableOpacity>
+              </>
+            )}
             <View style={styles.menuSep} />
             <TouchableOpacity style={styles.menuItem} onPress={() => setMenuOpen(false)}>
               <Text style={[styles.menuItemText, { color: '#B09A7E' }]}>Cancel</Text>

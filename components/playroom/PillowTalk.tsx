@@ -187,13 +187,15 @@ export default function PillowTalk({
         {/* THIS WEEK'S PILLOW TALK */}
         {discussions.length > 0 && (
           <>
-            <Text style={styles.sectionHeading}>This Week's Pillow Talk</Text>
-            {discussions.map((d, i) => (
+            <Text style={[styles.sectionHeading, styles.sectionHeadingWithSubtitle]}>This Week's Pillow Talk</Text>
+            <Text style={styles.sectionSubtitle}>Good conversations. Different perspectives. A little oversharing.</Text>
+            {discussions.map((d) => (
               <View key={d.threadId} style={[styles.card, styles.threadCard]}>
-                <View style={styles.cardHeaderRow}>
-                  <Text style={styles.eyebrow}>{`Discussion ${String(i + 1).padStart(2, '0')}`}</Text>
-                  {d.isHot && <View style={styles.hotBadge}><Text style={styles.hot}>🔥 Hot</Text></View>}
-                </View>
+                {d.isHot && (
+                  <View style={styles.hotRow}>
+                    <View style={styles.hotBadge}><Text style={styles.hot}>🔥 Hot</Text></View>
+                  </View>
+                )}
                 <Text style={styles.cardTitle}>{d.title}</Text>
                 <Text style={styles.cardBody} numberOfLines={3}>{d.description}</Text>
                 <View style={styles.cardFooterRow}>
@@ -202,6 +204,7 @@ export default function PillowTalk({
                     <Text style={styles.primaryButtonText}>{d.buttonLabel?.trim() || 'Join the Conversation'}</Text>
                   </TouchableOpacity>
                 </View>
+                {d.allowsAnonymous && <Text style={styles.anonNote}>🔒 Anonymous posting available</Text>}
               </View>
             ))}
           </>
@@ -356,6 +359,12 @@ const styles = StyleSheet.create({
   outlineButtonText: { fontSize: 14, color: GOLD, fontFamily: 'Nunito_700Bold' },
   smallButton: { borderRadius: 999, backgroundColor: ROSE, paddingHorizontal: 16, paddingVertical: 9 },
   buttonDisabled: { opacity: 0.5 },
+  // This Week's Pillow Talk: subtitle under the heading, Hot badge on the right
+  // (no "Discussion 0X" label), anonymous note under the button.
+  sectionHeadingWithSubtitle: { marginBottom: 2 },
+  sectionSubtitle: { fontSize: 14, lineHeight: 20, color: BODY, fontFamily: 'Nunito_400Regular_Italic', marginHorizontal: spacing.lg, marginBottom: spacing.md },
+  hotRow: { flexDirection: 'row', justifyContent: 'flex-end' },
+  anonNote: { fontSize: 12, color: BODY, fontFamily: 'Nunito_600SemiBold', textAlign: 'right', marginTop: spacing.sm },
   cardHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   cardFooterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.md, gap: spacing.sm },
   cardTitle: { fontSize: 22, lineHeight: 27, color: INK, fontFamily: 'Cormorant_700Bold_Italic', marginTop: 6 },
