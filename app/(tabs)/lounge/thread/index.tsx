@@ -20,12 +20,16 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
+import {
+  apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
+} from '../../../../components/lounge/deletePost';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
 type Reaction = { emoji: string; count: number; reactedByMe: boolean };
 // spoiler: the quoted reply is a spoiler — bodySnippet is never sent or shown.
-type ReplyTo = { replyId: string; displayName: string; bodySnippet: string | null; spoiler?: boolean };
+// deleted: the quoted post was deleted (no name or text then).
+type ReplyTo = { replyId: string; displayName: string | null; bodySnippet: string | null; spoiler?: boolean; deleted?: boolean };
 // Anonymous replies come back with userId, displayName and avatarUrl null.
 type Reply = {
   replyId: string; sk: string; threadId: string; userId: string | null;
@@ -34,6 +38,8 @@ type Reply = {
   mediaUrl: string | null; gifUrl: string | null; replyTo: ReplyTo | null;
   reactions: Reaction[]; createdAt: string; editedAt: string | null;
   isOwn: boolean; canEdit: boolean; spoiler?: boolean;
+  // Own post, within 30 minutes, in a thread that allows deleting (server-decided).
+  canDelete?: boolean;
 };
 type Thread = {
   threadId: string; type: 'THREAD' | 'IRIS_CHAT' | 'BOOK_CLUB'; topicLabel: string | null;
@@ -121,9 +127,9 @@ function ReactionBar({ replyId, reactions, onReact }: { replyId: string; reactio
   );
 }
 
-function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, threadId, revealed, onReveal }: {
+function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onBlock, onToast, threadId, revealed, onReveal }: {
   reply: Reply; onReact: (replyId: string, emoji: string) => void;
-  onReplyTo: (reply: Reply) => void; onEdit: (reply: Reply) => void;
+  onReplyTo: (reply: Reply) => void; onEdit: (reply: Reply) => void; onDelete: (reply: Reply) => void;
   onBlock: (userId: string) => void; onToast: (msg: string) => void;
   threadId: string; revealed: boolean; onReveal: (replyId: string) => void;
 }) {
@@ -141,7 +147,10 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
         {reply.replyTo && (
           <View style={styles.replyToBar}>
             <View style={styles.replyToLine} />
-            {reply.replyTo.spoiler ? (
+            {reply.replyTo.deleted ? (
+              // The quoted post was deleted: no name, no text.
+              <Text style={styles.replyToText}>↩ deleted comment</Text>
+            ) : reply.replyTo.spoiler ? (
               <Text style={styles.replyToText}>
                 ↩ Replying to <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text> · spoiler
               </Text>
@@ -187,6 +196,15 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onBlock, onToast, thread
               <Text style={styles.replyActionDot}>·</Text>
               <TouchableOpacity onPress={() => onEdit(reply)}>
                 <Text style={styles.replyActionText}>Edit</Text>
+              </TouchableOpacity>
+            </>
+          )}
+          {/* sk is filled in by the refresh just after posting; delete needs it. */}
+          {reply.canDelete === true && !!reply.sk && (
+            <>
+              <Text style={styles.replyActionDot}>·</Text>
+              <TouchableOpacity onPress={() => onDelete(reply)}>
+                <Text style={styles.replyActionText}>Delete</Text>
               </TouchableOpacity>
             </>
           )}
@@ -307,6 +325,39 @@ export default function LoungeThreadScreen() {
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
   }, []);
 
+  // Reload after the server says a post is gone (reply to / edit a deleted post).
+  const reloadThread = useCallback(() => {
+    if (!threadId) return;
+    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
+      .then((res) => {
+        setThread(res.thread);
+        setReplies(res.replies.map((r) => ({ ...r, reactions: r.reactions ?? [] })));
+        setNextKey(res.nextKey);
+      })
+      .catch(() => {});
+  }, [threadId]);
+
+  // A deleted post leaves the list; quotes of it become "deleted comment".
+  const removeDeletedReply = useCallback((replyId: string, lowerCount: boolean) => {
+    setReplies((prev) => prev
+      .filter((r) => r.replyId !== replyId)
+      .map((r) => r.replyTo?.replyId === replyId
+        ? { ...r, replyTo: { replyId, deleted: true, displayName: null, bodySnippet: null } }
+        : r));
+    if (lowerCount) setThread((t) => (t ? { ...t, replyCount: Math.max(0, t.replyCount - 1) } : t));
+    setReplyingTo((cur) => (cur?.replyId === replyId ? null : cur));
+    setEditingReply((cur) => (cur?.replyId === replyId ? null : cur));
+  }, []);
+
+  const handleDelete = useCallback((reply: Reply) => {
+    if (!threadId || !reply.sk) return;
+    confirmDeletePost(async () => {
+      const result = await deletePost(threadId, reply.replyId, reply.sk);
+      if (result.removed) removeDeletedReply(reply.replyId, result.deletedNow);
+      showToast(result.message);
+    });
+  }, [threadId, removeDeletedReply, showToast]);
+
   useEffect(() => {
     if (!threadId) { setError('No thread specified.'); setLoading(false); return; }
     apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
@@ -334,6 +385,19 @@ export default function LoungeThreadScreen() {
     !loading && !!thread,
     replies.filter((r) => !isBlocked(r, blockedUsers)).map((r) => r.replyId),
   );
+
+  // Opened from a reply notification whose reply is gone: the thread opens at
+  // the top with a note. Only when every reply is loaded (nextKey null), since
+  // otherwise it may just be on a later page. Checked once, on first load;
+  // replies from blocked members still count as present.
+  const missingChecked = useRef(false);
+  useEffect(() => {
+    if (missingChecked.current || loading || !thread || !targetReplyId) return;
+    missingChecked.current = true;
+    if (nextKey === null && !replies.some((r) => r.replyId === targetReplyId)) {
+      showToast(COMMENT_DELETED_MESSAGE);
+    }
+  }, [loading, thread, targetReplyId, nextKey, replies, showToast]);
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -423,6 +487,12 @@ export default function LoungeThreadScreen() {
       }
     } catch (err) {
       if (isThreadClosedError(err)) markClosed();
+      else if (replyingTo && apiErrorStatus(err) === 400 && /deleted/i.test(apiErrorMessage(err, ''))) {
+        // "That comment was deleted.": keep the text, drop the quote, refresh.
+        setSubmitError(apiErrorMessage(err, 'That comment was deleted.'));
+        setReplyingTo(null);
+        reloadThread();
+      }
       else setSubmitError('Something went wrong. Try again in a moment.');
     } finally {
       setSubmitting(false);
@@ -448,6 +518,13 @@ export default function LoungeThreadScreen() {
       }
     } catch (err) {
       if (isThreadClosedError(err)) markClosed();
+      else if (apiErrorStatus(err) === 409) {
+        // "This post was deleted.": close the editor and refresh.
+        setEditingReply(null);
+        setEditText('');
+        showToast(apiErrorMessage(err, 'This post was deleted.'));
+        reloadThread();
+      }
       else setEditError("Couldn't save your edit. Please try again.");
     } finally {
       setEditSubmitting(false);
@@ -574,7 +651,7 @@ export default function LoungeThreadScreen() {
                 ) : null}
               </View>
             ) : (
-              <ReplyCard reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
+              <ReplyCard reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onDelete={handleDelete} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
                 revealed={isRevealed(reply.replyId)} onReveal={reveal} />
             )}
             </ReplyAnchor>

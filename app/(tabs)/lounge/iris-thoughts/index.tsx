@@ -20,6 +20,7 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
+import { confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE } from '../../../../components/lounge/deletePost';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -32,6 +33,8 @@ type Reply = {
   anonymous?: boolean;
   mediaUrl: string | null; reactions: Reaction[]; createdAt: string; isOwn: boolean;
   spoiler?: boolean;
+  // Delete needs sk; canDelete is decided by the server.
+  sk?: string; canDelete?: boolean;
 };
 type Thread = {
   threadId: string; topicLabel: string | null; body: string | null;
@@ -96,9 +99,9 @@ function ReactionBar({ replyId, reactions, onReact }: { replyId: string; reactio
   );
 }
 
-function MessageBubble({ reply, onReact, threadId, onBlock, onToast, revealed, onReveal }: {
+function MessageBubble({ reply, onReact, threadId, onBlock, onDelete, onToast, revealed, onReveal }: {
   reply: Reply; onReact: (replyId: string, emoji: string) => void;
-  threadId: string; onBlock: (userId: string) => void; onToast: (msg: string) => void;
+  threadId: string; onBlock: (userId: string) => void; onDelete: (reply: Reply) => void; onToast: (msg: string) => void;
   revealed: boolean; onReveal: (replyId: string) => void;
 }) {
   const isIris = reply.userId === 'IRIS';
@@ -148,6 +151,11 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onToast, revealed, o
         </View>
         <View style={styles.userBubbleFooter}>
           <Text style={styles.userBubbleTime}>{timeAgo(reply.createdAt)}</Text>
+          {reply.canDelete === true && !!reply.sk && (
+            <TouchableOpacity onPress={() => onDelete(reply)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.deleteText}>Delete</Text>
+            </TouchableOpacity>
+          )}
           {!reply.isOwn && (
             <PostMenu
               threadId={threadId}
@@ -223,6 +231,19 @@ export default function IrisThoughtsScreen() {
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
   }, []);
 
+  const handleDelete = useCallback((reply: Reply) => {
+    if (!threadId || !reply.sk) return;
+    const sk = reply.sk;
+    confirmDeletePost(async () => {
+      const result = await deletePost(threadId, reply.replyId, sk);
+      if (result.removed) {
+        setReplies((prev) => prev.filter((r) => r.replyId !== reply.replyId));
+        if (result.deletedNow) setThread((t) => (t ? { ...t, replyCount: Math.max(0, t.replyCount - 1) } : t));
+      }
+      showToast(result.message);
+    });
+  }, [threadId, showToast]);
+
   useEffect(() => {
     if (!threadId) { setLoading(false); return; }
     apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
@@ -250,6 +271,18 @@ export default function IrisThoughtsScreen() {
     !loading,
     replies.filter((r) => !(r.userId !== null && blockedUsers.includes(r.userId))).map((r) => r.replyId),
   );
+
+  // Opened from a reply notification whose reply is gone: the thread opens at
+  // the top with a note. Only when every reply is loaded (nextKey null).
+  // Checked once, on first load; blocked members' replies count as present.
+  const missingChecked = useRef(false);
+  useEffect(() => {
+    if (missingChecked.current || loading || repliesError || !targetReplyId) return;
+    missingChecked.current = true;
+    if (nextKey === null && !replies.some((r) => r.replyId === targetReplyId)) {
+      showToast(COMMENT_DELETED_MESSAGE);
+    }
+  }, [loading, repliesError, targetReplyId, nextKey, replies, showToast]);
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -347,7 +380,7 @@ export default function IrisThoughtsScreen() {
           ) : (
             visibleReplies.map((reply) => (
               <ReplyAnchor key={reply.replyId} replyId={reply.replyId} anchor={replyAnchor}>
-                <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onToast={showToast}
+                <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onDelete={handleDelete} onToast={showToast}
                   revealed={isRevealed(reply.replyId)} onReveal={reveal} />
               </ReplyAnchor>
             ))
@@ -442,6 +475,7 @@ const styles = StyleSheet.create({
   userBubbleText: { fontSize: 14, color: '#fff', lineHeight: 21, fontFamily: 'Nunito_400Regular' },
   userBubbleFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xs },
   userBubbleTime: { fontSize: 10, color: '#C4A882', fontFamily: 'Nunito_400Regular' },
+  deleteText: { fontSize: 11, color: '#C4A882', fontFamily: 'Nunito_600SemiBold' },
   bubbleMedia: { width: '100%', height: 180, borderRadius: 12, marginTop: spacing.sm },
   reactionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   reactionButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: '#F5F0EB', borderWidth: 1, borderColor: 'transparent' },
