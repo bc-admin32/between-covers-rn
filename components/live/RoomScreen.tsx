@@ -16,7 +16,7 @@ import { radius, spacing, colors } from '../../lib/theme';
 import type { LiveRoom, LiveEvent, RoomState, RoomJoinResponse, VotePrompt, VoteGameType } from '../../lib/types';
 import { VOTE_GAME_TYPES } from '../../lib/types';
 import ReportMessageSheet, { type ReportTarget } from './ReportMessageSheet';
-import LiveEventRestrictionScreen, { type LiveEventRestrictionReason } from './LiveEventRestrictionScreen';
+import LiveEventRestrictionScreen, { readLiveGateError, type LiveEventRestrictionReason } from './LiveEventRestrictionScreen';
 import LiveEventTermsModal from './LiveEventTermsModal';
 import EjectionBanner, { type EjectionEvent } from './EjectionBanner';
 import WarningBanner, { type WarningEvent } from './WarningBanner';
@@ -91,6 +91,8 @@ export default function RoomScreen({
   const [toast, setToast] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const [restriction, setRestriction] = useState<{ reason: LiveEventRestrictionReason; liftsAt: string | null } | null>(null);
   const [termsGateVisible, setTermsGateVisible] = useState(false);
+  // Bumped after "Accept & Continue" to rejoin the same room.
+  const [joinAttempt, setJoinAttempt] = useState(0);
   const [ejection, setEjection] = useState<EjectionEvent | null>(null);
   const [warning, setWarning] = useState<WarningEvent | null>(null);
 
@@ -130,23 +132,17 @@ export default function RoomScreen({
         setOutputMode(joinRes.room?.outputMode ?? 'text');
       } catch (err) {
         if (cancelled) return;
-        // Restriction branch — handle reason codes from /join. The four codes
-        // come back as 403 with body.reason; TERMS_ACCEPTANCE_REQUIRED redirects
-        // to the terms modal, the other three render the dedicated screen.
-        if (err instanceof ApiError && err.status === 403 && err.body?.reason) {
-          const reason = err.body.reason as string;
-          if (reason === 'TERMS_ACCEPTANCE_REQUIRED') {
-            setTermsGateVisible(true);
-            return;
-          }
-          if (
-            reason === 'LIVE_EVENTS_BANNED'
-            || reason === 'LIVE_EVENTS_SUSPENDED'
-            || reason === 'LOUNGE_SUSPENDED'
-          ) {
-            setRestriction({ reason, liftsAt: err.body?.liftsAt ?? null });
-            return;
-          }
+        // Reason codes from /join (lib/liveEventGates): terms → the terms
+        // modal; bans / suspensions / Lounge restriction → the restriction
+        // screen; anything else (USER_NOT_FOUND, network) → the error below.
+        const outcome = readLiveGateError(err);
+        if (outcome.kind === 'terms') {
+          setTermsGateVisible(true);
+          return;
+        }
+        if (outcome.kind === 'restricted') {
+          setRestriction({ reason: outcome.reason, liftsAt: outcome.liftsAt });
+          return;
         }
         setJoinError("Couldn't join the room. Try again?");
         console.warn('Room join failed:', err);
@@ -157,7 +153,7 @@ export default function RoomScreen({
       cancelled = true;
       Notifications.setBadgeCountAsync(0).catch(() => {});
     };
-  }, [eventId, roomId]);
+  }, [eventId, roomId, joinAttempt]);
 
   // WebSocket / chat connection
   useEffect(() => {
@@ -727,13 +723,13 @@ export default function RoomScreen({
       />
 
       {/* Backend-driven gate: if /join returned 403 TERMS_ACCEPTANCE_REQUIRED, */}
-      {/* the user hits this modal here. On accept, retry the join by */}
-      {/* bouncing back to the lobby — RoomScreen unmounts cleanly. */}
+      {/* the user hits this modal here. On accept, rejoin the same room. */}
       <LiveEventTermsModal
         visible={termsGateVisible}
         onAccept={() => {
           setTermsGateVisible(false);
-          handleBackToLobby();
+          setJoinError(null);
+          setJoinAttempt((n) => n + 1);
         }}
         onCancel={() => {
           setTermsGateVisible(false);

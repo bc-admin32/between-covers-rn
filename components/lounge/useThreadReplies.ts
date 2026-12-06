@@ -9,11 +9,17 @@ import { apiGet } from '../../lib/api';
 //
 // Pages are merged by replyId, so nothing shows twice. Every page also
 // carries the thread, which refreshes its replyCount.
+//
+// A page can hold fewer than 50, or none, while nextKey is still set (the
+// server drops deleted posts and blocked members' posts after reading a
+// page). loadMore reads on past empty pages so auto-loading doesn't stall.
 
 type Page<T, R> = { thread: T; replies: R[]; nextKey: string | null };
 
 // "Load the rest" (before posting) stops after this many pages.
 const LOAD_REST_MAX_PAGES = 40;
+// One loadMore reads on past at most this many pages that add nothing.
+const EMPTY_PAGE_SKIP_MAX = 5;
 
 function pagePath(threadId: string, lastKey: string | null): string {
   return `/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}` +
@@ -85,8 +91,11 @@ export function useThreadReplies<T, R extends { replyId: string }>(
       .finally(() => { if (gen === generation.current) setLoading(false); });
   }, [threadId, fetchPage]);
 
-  // The next page, if there is one. Resolves true when a page was added.
-  // Calls made while one is loading share it.
+  // The next page, if there is one. Resolves true when a page was read. A
+  // page that adds no replies (empty, or all already shown) is followed by
+  // the next one straight away, up to EMPTY_PAGE_SKIP_MAX, so the list grows
+  // and the scroll-based auto-load keeps going. Calls made while one is
+  // loading share it.
   const loadMore = useCallback((): Promise<boolean> => {
     if (inFlight.current) return inFlight.current;
     const key = nextKeyRef.current;
@@ -94,16 +103,26 @@ export function useThreadReplies<T, R extends { replyId: string }>(
     const gen = generation.current;
     setLoadingMore(true);
     setLoadMoreFailed(false);
-    const p = fetchPage(key)
-      .then((res) => {
-        if (gen !== generation.current) return false;
+    const run = async (): Promise<boolean> => {
+      let lastKey: string | null = key;
+      let read = false;
+      for (let skipped = 0; lastKey; skipped += 1) {
+        const res = await fetchPage(lastKey);
+        if (gen !== generation.current) return read;
+        read = true;
         pagesRef.current += 1;
+        const merged = mergeById(repliesRef.current, res.replies);
+        const added = merged !== repliesRef.current;
         setThread(res.thread);
         setReplies((prev) => mergeById(prev, res.replies));
-        repliesRef.current = mergeById(repliesRef.current, res.replies);
-        setNextKey(res.nextKey ?? null);
-        return true;
-      })
+        repliesRef.current = merged;
+        lastKey = res.nextKey ?? null;
+        setNextKey(lastKey);
+        if (added || skipped + 1 >= EMPTY_PAGE_SKIP_MAX) break;
+      }
+      return read;
+    };
+    const p = run()
       .catch(() => {
         if (gen === generation.current) setLoadMoreFailed(true);
         return false;
@@ -191,4 +210,40 @@ export function nearBottom(e: {
 }): boolean {
   const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
   return contentOffset.y + layoutMeasurement.height >= contentSize.height - layoutMeasurement.height;
+}
+
+// ScrollView props that load the next page near the bottom. Checks on scroll
+// and also when the content or the view changes size, so a short page (one
+// that doesn't fill the screen, so no scroll follows) still leads to the next.
+// A failed load isn't retried here until the member scrolls; the footer
+// offers a retry.
+export function useAutoLoad(hasMore: boolean, loadMore: () => Promise<boolean>) {
+  const m = useRef({ offset: 0, viewport: 0, content: 0 });
+  const latest = useRef({ hasMore, loadMore });
+  latest.current = { hasMore, loadMore };
+
+  const check = useCallback(() => {
+    const { offset, viewport, content } = m.current;
+    if (!latest.current.hasMore || !viewport || !content) return;
+    if (offset + viewport >= content - viewport) latest.current.loadMore();
+  }, []);
+
+  return {
+    onScroll: useCallback((e: {
+      nativeEvent: { layoutMeasurement: { height: number }; contentOffset: { y: number }; contentSize: { height: number } };
+    }) => {
+      const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+      m.current = { offset: contentOffset.y, viewport: layoutMeasurement.height, content: contentSize.height };
+      check();
+    }, [check]),
+    onContentSizeChange: useCallback((_w: number, h: number) => {
+      m.current.content = h;
+      check();
+    }, [check]),
+    onLayout: useCallback((e: { nativeEvent: { layout: { height: number } } }) => {
+      m.current.viewport = e.nativeEvent.layout.height;
+      check();
+    }, [check]),
+    scrollEventThrottle: 200,
+  };
 }

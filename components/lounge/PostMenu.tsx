@@ -4,6 +4,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { apiPost } from '../../lib/api';
+import { hidePost } from './deletePost';
 import { useGuest } from '../../lib/useGuest';
 import { spacing, radius } from '../../lib/theme';
 
@@ -23,12 +24,16 @@ type PostMenuProps = {
   targetUserId: string | null;
   displayName: string;
   isOwn: boolean;
+  // Hide needs the reply's sk; offered on any post that isn't yours,
+  // anonymous included. onHidden removes it from the list.
+  sk?: string | null;
+  onHidden?: (replyId: string) => void;
   onBlocked: (userId: string) => void;
   onToast: (msg: string) => void;
 };
 
 export default function PostMenu({
-  threadId, replyId, targetUserId, displayName, isOwn, onBlocked, onToast,
+  threadId, replyId, targetUserId, displayName, isOwn, sk, onHidden, onBlocked, onToast,
 }: PostMenuProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -60,6 +65,15 @@ export default function PostMenu({
     }
   };
 
+  const canHide = !!sk && !!onHidden;
+  const handleHide = async () => {
+    setMenuOpen(false);
+    if (!sk || !onHidden) return;
+    const result = await hidePost(threadId, replyId, sk);
+    if (result.hidden) onHidden(replyId);
+    onToast(result.message);
+  };
+
   const handleBlock = async () => {
     setMenuOpen(false);
     if (!targetUserId) return;
@@ -78,7 +92,7 @@ export default function PostMenu({
       <TouchableOpacity
         style={styles.trigger}
         onPress={() => {
-          // Every menu action (report, block) needs an account.
+          // Every menu action (report, hide, block) needs an account.
           if (requireAccount('report', { source: 'lounge_report' })) return;
           Haptics.selectionAsync();
           setMenuOpen(true);
@@ -98,6 +112,15 @@ export default function PostMenu({
             >
               <Text style={styles.menuItemText}>🚩  Report post</Text>
             </TouchableOpacity>
+            {canHide && (
+              <>
+                <View style={styles.menuSep} />
+                <TouchableOpacity style={styles.menuItem} onPress={handleHide}>
+                  <Text style={styles.menuItemText}>🙈  Hide post</Text>
+                </TouchableOpacity>
+              </>
+            )}
+            {/* Never on anonymous posts (no userId to block). */}
             {targetUserId && (
               <>
                 <View style={styles.menuSep} />

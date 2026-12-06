@@ -11,13 +11,13 @@ import { CaretLeft } from '../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Notifications from 'expo-notifications';
-import { apiGet, apiPost, ApiError } from '../../../lib/api';
+import { apiGet, apiPost } from '../../../lib/api';
 import { useGuestRedirect } from '../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../lib/theme';
 import QuickRatingModal from '../../../components/QuickRatingModal';
 import type { LiveRoom } from '../../../lib/types';
 import ReportMessageSheet, { type ReportTarget } from '../../../components/live/ReportMessageSheet';
-import LiveEventRestrictionScreen, { type LiveEventRestrictionReason } from '../../../components/live/LiveEventRestrictionScreen';
+import LiveEventRestrictionScreen, { readLiveGateError, type LiveEventRestrictionReason } from '../../../components/live/LiveEventRestrictionScreen';
 import LiveEventTermsModal, { shouldShowLiveEventTermsGate } from '../../../components/live/LiveEventTermsModal';
 import EjectionBanner, { type EjectionEvent } from '../../../components/live/EjectionBanner';
 import WarningBanner, { type WarningEvent } from '../../../components/live/WarningBanner';
@@ -99,6 +99,10 @@ function LiveEventScreenInner() {
   const [toast, setToast] = useState<{ text: string; kind: 'success' | 'error' } | null>(null);
   const [restriction, setRestriction] = useState<{ reason: LiveEventRestrictionReason; liftsAt: string | null } | null>(null);
   const [termsGateVisible, setTermsGateVisible] = useState(false);
+  // Set when Join Live hit TERMS_ACCEPTANCE_REQUIRED: after "Accept &
+  // Continue" the join is retried. Not set by the on-load terms check, which
+  // doesn't join anyone who hasn't tapped Join Live.
+  const retryJoinAfterTerms = useRef(false);
   const [ejection, setEjection] = useState<EjectionEvent | null>(null);
   const [warning, setWarning] = useState<WarningEvent | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -259,23 +263,19 @@ function LiveEventScreenInner() {
       const res = await apiPost<{ token: string }>(`/live/${eventId}/chat-token`, { displayName: profile?.displayName, photoUrl: profile?.photoUrl });
       setChatToken(res.token);
     } catch (err) {
-      // Same restriction-code branching as /join in the multi-room flow.
-      // The four reason codes are documented contract; anything else falls
-      // through silently to match the original swallow behaviour.
-      if (err instanceof ApiError && err.status === 403 && err.body?.reason) {
-        const reason = err.body.reason as string;
-        if (reason === 'TERMS_ACCEPTANCE_REQUIRED') {
-          setTermsGateVisible(true);
-          return;
-        }
-        if (
-          reason === 'LIVE_EVENTS_BANNED'
-          || reason === 'LIVE_EVENTS_SUSPENDED'
-          || reason === 'LOUNGE_SUSPENDED'
-        ) {
-          setRestriction({ reason, liftsAt: err.body?.liftsAt ?? null });
-        }
+      // Same reason codes as /join in the multi-room flow (lib/liveEventGates).
+      const outcome = readLiveGateError(err);
+      if (outcome.kind === 'terms') {
+        retryJoinAfterTerms.current = true;
+        setTermsGateVisible(true);
+        return;
       }
+      if (outcome.kind === 'restricted') {
+        setRestriction({ reason: outcome.reason, liftsAt: outcome.liftsAt });
+        return;
+      }
+      // USER_NOT_FOUND, network, anything else.
+      setToast({ text: "Couldn't join the live. Try again?", kind: 'error' });
     }
   };
 
@@ -545,6 +545,11 @@ function LiveEventScreenInner() {
         visible={termsGateVisible}
         onAccept={() => {
           setTermsGateVisible(false);
+          // Join Live was refused for terms: try again now they're accepted.
+          if (retryJoinAfterTerms.current) {
+            retryJoinAfterTerms.current = false;
+            handleJoinChat();
+          }
           // Refresh profile so the next gate check sees the new acceptance.
           apiGet<{
             userId?: string;
@@ -556,6 +561,7 @@ function LiveEventScreenInner() {
         }}
         onCancel={() => {
           setTermsGateVisible(false);
+          retryJoinAfterTerms.current = false;
           router.back();
         }}
       />

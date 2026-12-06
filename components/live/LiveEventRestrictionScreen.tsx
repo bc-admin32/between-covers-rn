@@ -4,14 +4,46 @@ import { useEffect, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../lib/theme';
 import { formatFullDate } from '../../lib/dateUtils';
+import { ApiError } from '../../lib/api';
 
 // Backend-stable reason codes carried on 403 responses from /live/{eventId}/chat-token
-// and /live/{eventId}/rooms/{roomId}/join. TERMS_ACCEPTANCE_REQUIRED is handled by
-// the caller redirecting to LiveEventTermsModal instead of rendering this screen.
+// and /live/{eventId}/rooms/{roomId}/join (lib/liveEventGates). TERMS_ACCEPTANCE_REQUIRED
+// is handled by the caller showing LiveEventTermsModal instead of this screen.
+// The gate sends LOUNGE_RESTRICTION_ACTIVE for a Lounge restriction;
+// LOUNGE_SUSPENDED is the older name, kept working.
 export type LiveEventRestrictionReason =
   | 'LIVE_EVENTS_BANNED'
   | 'LIVE_EVENTS_SUSPENDED'
+  | 'LOUNGE_RESTRICTION_ACTIVE'
   | 'LOUNGE_SUSPENDED';
+
+const RESTRICTION_REASONS: readonly string[] = [
+  'LIVE_EVENTS_BANNED', 'LIVE_EVENTS_SUSPENDED', 'LOUNGE_RESTRICTION_ACTIVE', 'LOUNGE_SUSPENDED',
+];
+
+export type LiveGateOutcome =
+  | { kind: 'terms' }
+  | { kind: 'restricted'; reason: LiveEventRestrictionReason; liftsAt: string | null }
+  // USER_NOT_FOUND, network errors, anything else: show the generic error.
+  | { kind: 'error' };
+
+// Reads a failed /chat-token or /rooms/{roomId}/join call. The gate sends the
+// suspension end as suspendedUntil; liftsAt is the older name.
+export function readLiveGateError(err: unknown): LiveGateOutcome {
+  const body = err instanceof ApiError ? err.body : null;
+  const reason = typeof body?.reason === 'string' ? body.reason : null;
+  if (err instanceof ApiError && err.status === 403 && reason) {
+    if (reason === 'TERMS_ACCEPTANCE_REQUIRED') return { kind: 'terms' };
+    if (RESTRICTION_REASONS.includes(reason)) {
+      return {
+        kind: 'restricted',
+        reason: reason as LiveEventRestrictionReason,
+        liftsAt: body?.suspendedUntil ?? body?.liftsAt ?? null,
+      };
+    }
+  }
+  return { kind: 'error' };
+}
 
 const BC_LOGO = 'https://mvdesign-app-assets.s3.us-east-1.amazonaws.com/backgrounds/logo.png';
 const SUPPORT_EMAIL = 'support@betweencovers.app';
@@ -29,7 +61,7 @@ export default function LiveEventRestrictionScreen({ reason, liftsAt, onBack }: 
   const [now, setNow] = useState(() => Date.now());
 
   // Only the SUSPENDED screen renders a countdown — skip the timer otherwise
-  // so we don't churn state in BANNED / LOUNGE_SUSPENDED.
+  // so we don't churn state in BANNED / the Lounge restriction.
   useEffect(() => {
     if (reason !== 'LIVE_EVENTS_SUSPENDED' || !liftsAtMs) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
@@ -81,6 +113,7 @@ function headlineFor(reason: LiveEventRestrictionReason): string {
       return 'Your access to live events has been permanently restricted.';
     case 'LIVE_EVENTS_SUSPENDED':
       return 'Your live event access is paused.';
+    case 'LOUNGE_RESTRICTION_ACTIVE':
     case 'LOUNGE_SUSPENDED':
       return "You don't have live event access while your Lounge access is restricted.";
   }
@@ -95,6 +128,7 @@ function bodyFor(reason: LiveEventRestrictionReason, liftsAt: string | null | un
       return dateStr
         ? `You'll be able to join live events again on ${dateStr}.`
         : "We'll let you know when access returns.";
+    case 'LOUNGE_RESTRICTION_ACTIVE':
     case 'LOUNGE_SUSPENDED':
       return dateStr
         ? `Your Lounge suspension lifts on ${dateStr}, and live event access returns at the same time.`

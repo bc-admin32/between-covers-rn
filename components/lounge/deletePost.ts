@@ -37,6 +37,26 @@ export type DeleteResult =
   // 403s and anything else: the post stays.
   | { removed: false; message: string };
 
+// Hide: a member hides someone else's post (anonymous ones too) from their
+// own view. Same endpoint, action "hide" → 200 { result: "hidden" }. Errors
+// show the server's text (400 "You can't hide your own post.").
+export const POST_HIDDEN_TOAST = 'Post hidden.';
+
+export type HideResult = { hidden: boolean; message: string };
+
+export async function hidePost(threadId: string, replyId: string, sk: string): Promise<HideResult> {
+  try {
+    const res = await apiPost<{ result?: string }>(
+      '/lounge/thread/edit',
+      { action: 'hide', threadId, replyId, sk },
+    );
+    if (res?.result === 'hidden') return { hidden: true, message: POST_HIDDEN_TOAST };
+    return { hidden: false, message: "Couldn't hide this post. Please try again." };
+  } catch (err) {
+    return { hidden: false, message: apiErrorMessage(err, "Couldn't hide this post. Please try again.") };
+  }
+}
+
 export async function deletePost(threadId: string, replyId: string, sk: string): Promise<DeleteResult> {
   try {
     const res = await apiPost<{ result?: string; replyId?: string }>(

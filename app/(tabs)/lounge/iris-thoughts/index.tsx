@@ -20,7 +20,7 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
-import { useThreadReplies, nearBottom } from '../../../../components/lounge/useThreadReplies';
+import { useThreadReplies, useAutoLoad } from '../../../../components/lounge/useThreadReplies';
 import { LoadMoreReplies } from '../../../../components/lounge/LoadMoreReplies';
 import {
   apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
@@ -107,9 +107,9 @@ function ReactionBar({ replyId, reactions, onReact }: { replyId: string; reactio
   );
 }
 
-function MessageBubble({ reply, onReact, threadId, onBlock, onEdit, onDelete, onToast, revealed, onReveal }: {
+function MessageBubble({ reply, onReact, threadId, onBlock, onHidden, onEdit, onDelete, onToast, revealed, onReveal }: {
   reply: Reply; onReact: (replyId: string, emoji: string) => void;
-  threadId: string; onBlock: (userId: string) => void;
+  threadId: string; onBlock: (userId: string) => void; onHidden: (replyId: string) => void;
   onEdit: (reply: Reply) => void; onDelete: (reply: Reply) => void; onToast: (msg: string) => void;
   revealed: boolean; onReveal: (replyId: string) => void;
 }) {
@@ -184,6 +184,8 @@ function MessageBubble({ reply, onReact, threadId, onBlock, onEdit, onDelete, on
               targetUserId={reply.userId}
               displayName={name}
               isOwn={false}
+              sk={reply.sk}
+              onHidden={onHidden}
               onBlocked={onBlock}
               onToast={onToast}
             />
@@ -213,6 +215,7 @@ export default function IrisThoughtsScreen() {
     thread, setThread, replies, setReplies, nextKey, loading, error: repliesError,
     loadingMore, loadMoreFailed, loadMore, loadUntil, loadRest, reloadLoaded,
   } = useThreadReplies<Thread, Reply>(threadId, normalizeReply);
+  const autoLoad = useAutoLoad(!!nextKey, loadMore);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -250,6 +253,11 @@ export default function IrisThoughtsScreen() {
     if (!userId) return;
     setBlockedUsers((prev) => [...prev, userId]);
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
+  }, []);
+
+  // Hidden by this member: it leaves their list. The count stays.
+  const handleHidden = useCallback((replyId: string) => {
+    setReplies((prev) => prev.filter((r) => r.replyId !== replyId));
   }, []);
 
   const handleDelete = useCallback((reply: Reply) => {
@@ -452,9 +460,8 @@ export default function IrisThoughtsScreen() {
         style={styles.messages}
         contentContainerStyle={styles.messagesContent}
         showsVerticalScrollIndicator={false}
-        // Next page as the member nears the bottom.
-        onScroll={(e) => { if (nextKey && nearBottom(e)) loadMore(); }}
-        scrollEventThrottle={200}
+        // Next page as the member nears the bottom (also after a short page).
+        {...autoLoad}
       >
           {(thread?.body ?? paramPrompt) ? (
             <View style={styles.threadBody}>
@@ -498,7 +505,7 @@ export default function IrisThoughtsScreen() {
                     {editError ? <Text style={styles.editErrorText}>{editError}</Text> : null}
                   </View>
                 ) : (
-                  <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock}
+                  <MessageBubble reply={reply} onReact={handleReact} threadId={threadId!} onBlock={handleBlock} onHidden={handleHidden}
                     onEdit={handleEdit} onDelete={handleDelete} onToast={showToast}
                     revealed={isRevealed(reply.replyId)} onReveal={reveal} />
                 )}

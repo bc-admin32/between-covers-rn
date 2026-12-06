@@ -20,7 +20,7 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
-import { useThreadReplies, nearBottom } from '../../../../components/lounge/useThreadReplies';
+import { useThreadReplies, useAutoLoad } from '../../../../components/lounge/useThreadReplies';
 import { LoadMoreReplies } from '../../../../components/lounge/LoadMoreReplies';
 import {
   apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
@@ -31,7 +31,12 @@ const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '�
 type Reaction = { emoji: string; count: number; reactedByMe: boolean };
 // spoiler: the quoted reply is a spoiler — bodySnippet is never sent or shown.
 // deleted: the quoted post was deleted (no name or text then).
-type ReplyTo = { replyId: string; displayName: string | null; bodySnippet: string | null; spoiler?: boolean; deleted?: boolean };
+// hidden: the quoted post is from a member you blocked, or one you hid (no
+// name or text then either).
+type ReplyTo = {
+  replyId: string; displayName: string | null; bodySnippet: string | null;
+  spoiler?: boolean; deleted?: boolean; hidden?: boolean;
+};
 // Anonymous replies come back with userId, displayName and avatarUrl null.
 type Reply = {
   replyId: string; sk: string; threadId: string; userId: string | null;
@@ -133,10 +138,10 @@ function ReactionBar({ replyId, reactions, onReact }: { replyId: string; reactio
   );
 }
 
-function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onBlock, onToast, threadId, revealed, onReveal }: {
+function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onHidden, onBlock, onToast, threadId, revealed, onReveal }: {
   reply: Reply; onReact: (replyId: string, emoji: string) => void;
   onReplyTo: (reply: Reply) => void; onEdit: (reply: Reply) => void; onDelete: (reply: Reply) => void;
-  onBlock: (userId: string) => void; onToast: (msg: string) => void;
+  onHidden: (replyId: string) => void; onBlock: (userId: string) => void; onToast: (msg: string) => void;
   threadId: string; revealed: boolean; onReveal: (replyId: string) => void;
 }) {
   const isIris = reply.userId === 'IRIS';
@@ -156,6 +161,9 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onBlock, onToa
             {reply.replyTo.deleted ? (
               // The quoted post was deleted: no name, no text.
               <Text style={styles.replyToText}>↩ deleted comment</Text>
+            ) : reply.replyTo.hidden ? (
+              // Blocked member's / hidden post: no name, no text.
+              <Text style={styles.replyToText}>↩ hidden comment</Text>
             ) : reply.replyTo.spoiler ? (
               <Text style={styles.replyToText}>
                 ↩ Replying to <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text> · spoiler
@@ -221,6 +229,8 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onBlock, onToa
               targetUserId={reply.userId}
               displayName={name}
               isOwn={false}
+              sk={reply.sk}
+              onHidden={onHidden}
               onBlocked={onBlock}
               onToast={onToast}
             />
@@ -268,6 +278,7 @@ export default function LoungeThreadScreen() {
     thread, setThread, replies, setReplies, nextKey, loading, error: loadFailed,
     loadingMore, loadMoreFailed, loadMore, loadUntil, loadRest, reloadLoaded,
   } = useThreadReplies<Thread, Reply>(threadId, normalizeReply);
+  const autoLoad = useAutoLoad(!!nextKey, loadMore);
   const error = !threadId ? 'No thread specified.' : loadFailed ? "Couldn't load this thread right now." : null;
 
   // Book Club: flagged by the Lounge card's route (kind=book_club) or by the
@@ -346,6 +357,17 @@ export default function LoungeThreadScreen() {
     if (lowerCount) setThread((t) => (t ? { ...t, replyCount: Math.max(0, t.replyCount - 1) } : t));
     setReplyingTo((cur) => (cur?.replyId === replyId ? null : cur));
     setEditingReply((cur) => (cur?.replyId === replyId ? null : cur));
+  }, []);
+
+  // Hidden by this member: it leaves their list, and their quotes of it read
+  // "hidden comment" (as the server sends them next load). The count stays.
+  const handleHidden = useCallback((replyId: string) => {
+    setReplies((prev) => prev
+      .filter((r) => r.replyId !== replyId)
+      .map((r) => r.replyTo?.replyId === replyId
+        ? { ...r, replyTo: { replyId, hidden: true, displayName: null, bodySnippet: null } }
+        : r));
+    setReplyingTo((cur) => (cur?.replyId === replyId ? null : cur));
   }, []);
 
   const handleDelete = useCallback((reply: Reply) => {
@@ -581,9 +603,8 @@ export default function LoungeThreadScreen() {
         style={styles.replies}
         contentContainerStyle={styles.repliesContent}
         showsVerticalScrollIndicator={false}
-        // Next page as the member nears the bottom.
-        onScroll={(e) => { if (nextKey && nearBottom(e)) loadMore(); }}
-        scrollEventThrottle={200}
+        // Next page as the member nears the bottom (also after a short page).
+        {...autoLoad}
       >
         {/* Thread card at top of scroll */}
         <View style={[styles.threadCard, isIrisChat && styles.threadCardIris]}>
@@ -662,7 +683,7 @@ export default function LoungeThreadScreen() {
                 ) : null}
               </View>
             ) : (
-              <ReplyCard reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onDelete={handleDelete} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
+              <ReplyCard reply={reply} onReact={handleReact} onReplyTo={handleReplyTo} onEdit={handleEdit} onDelete={handleDelete} onHidden={handleHidden} onBlock={handleBlock} onToast={showToast} threadId={threadId!}
                 revealed={isRevealed(reply.replyId)} onReveal={reveal} />
             )}
             </ReplyAnchor>
