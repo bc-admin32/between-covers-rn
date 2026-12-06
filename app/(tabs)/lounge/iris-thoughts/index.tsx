@@ -20,9 +20,15 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
+import { useThreadReplies, nearBottom } from '../../../../components/lounge/useThreadReplies';
+import { LoadMoreReplies } from '../../../../components/lounge/LoadMoreReplies';
 import {
   apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
 } from '../../../../components/lounge/deletePost';
+
+const normalizeReply = (r: Reply): Reply => ({ ...r, reactions: r.reactions ?? [] });
+// A reply-notification target on a later page: read at most this many pages.
+const DEEP_LINK_MAX_PAGES = 10;
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -46,7 +52,6 @@ type Thread = {
   // Set once the discussion is closed.
   closed?: boolean;
 };
-type ThreadResponse = { thread: Thread; replies: Reply[]; count: number; nextKey: string | null };
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -203,11 +208,11 @@ export default function IrisThoughtsScreen() {
   const threadId = rawId ? decodeURIComponent(rawId) : null;
   const scrollRef = useRef<ScrollViewInstance>(null);
 
-  const [thread, setThread] = useState<Thread | null>(null);
-  const [replies, setReplies] = useState<Reply[]>([]);
-  const [nextKey, setNextKey] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [repliesError, setRepliesError] = useState(false);
+  // Replies a page at a time (50, oldest first); see useThreadReplies.
+  const {
+    thread, setThread, replies, setReplies, nextKey, loading, error: repliesError,
+    loadingMore, loadMoreFailed, loadMore, loadUntil, loadRest, reloadLoaded,
+  } = useThreadReplies<Thread, Reply>(threadId, normalizeReply);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -260,18 +265,9 @@ export default function IrisThoughtsScreen() {
     });
   }, [threadId, showToast]);
 
-  // Reload: after posting (the post response has no sk / canEdit / canDelete)
-  // and after the server says a post is gone.
-  const reloadThread = useCallback(() => {
-    if (!threadId) return;
-    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
-      .then((res) => {
-        setThread(res.thread);
-        setReplies(res.replies);
-        setNextKey(res.nextKey);
-      })
-      .catch(() => {});
-  }, [threadId]);
+  // Reload after the server says a post is gone: as many pages as were
+  // loaded, so the member keeps their place.
+  const reloadThread = useCallback(() => { reloadLoaded(); }, [reloadLoaded]);
 
   // Edit: same endpoint and behaviour as the thread screen. No spoiler field
   // is sent, so the post keeps whatever spoiler flag it has.
@@ -329,16 +325,7 @@ export default function IrisThoughtsScreen() {
   };
 
   useEffect(() => {
-    if (!threadId) { setLoading(false); return; }
-    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
-      .then((res) => {
-        setThread(res.thread);
-        setReplies(res.replies);
-        setNextKey(res.nextKey);
-      })
-      .catch(() => setRepliesError(true))
-      .finally(() => setLoading(false));
-
+    if (!threadId) return;
     // Guests have no block list.
     hasSession().then((signedIn) => {
       if (!signedIn) return;
@@ -349,24 +336,29 @@ export default function IrisThoughtsScreen() {
   }, [threadId]);
 
   const targetReplyId = (Array.isArray(replyIdParam) ? replyIdParam[0] : replyIdParam) ?? null;
+
+  // Opened from a reply notification: load later pages until the reply is
+  // found (at most DEEP_LINK_MAX_PAGES). If every page is loaded and it isn't
+  // there, it was deleted: the thread opens at the top with a note. Blocked
+  // members' replies count as present. Runs once.
+  const [targetSearched, setTargetSearched] = useState(false);
+  const targetSearchStarted = useRef(false);
+  useEffect(() => {
+    if (targetSearchStarted.current || loading) return;
+    targetSearchStarted.current = true;
+    if (!targetReplyId || repliesError) { setTargetSearched(true); return; }
+    loadUntil(targetReplyId, DEEP_LINK_MAX_PAGES).then((outcome) => {
+      setTargetSearched(true);
+      if (outcome === 'missing') showToast(COMMENT_DELETED_MESSAGE);
+    });
+  }, [loading, repliesError, targetReplyId, loadUntil, showToast]);
+
   const replyAnchor = useReplyAnchor(
     scrollRef,
     targetReplyId,
-    !loading,
+    !loading && targetSearched,
     replies.filter((r) => !(r.userId !== null && blockedUsers.includes(r.userId))).map((r) => r.replyId),
   );
-
-  // Opened from a reply notification whose reply is gone: the thread opens at
-  // the top with a note. Only when every reply is loaded (nextKey null).
-  // Checked once, on first load; blocked members' replies count as present.
-  const missingChecked = useRef(false);
-  useEffect(() => {
-    if (missingChecked.current || loading || repliesError || !targetReplyId) return;
-    missingChecked.current = true;
-    if (nextKey === null && !replies.some((r) => r.replyId === targetReplyId)) {
-      showToast(COMMENT_DELETED_MESSAGE);
-    }
-  }, [loading, repliesError, targetReplyId, nextKey, replies, showToast]);
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -395,12 +387,18 @@ export default function IrisThoughtsScreen() {
         { threadId, content: text.trim() }
       );
       if (res.result === 'published' && res.reply) {
-        setReplies((prev) => [...prev, { ...res.reply!, reactions: res.reply!.reactions ?? [] }]);
+        const posted: Reply = { ...res.reply, reactions: res.reply.reactions ?? [] };
         setText('');
+        // Newer replies not loaded yet: load them first, so the new reply lands
+        // at the true end. Those pages also bring a fresh reply count;
+        // otherwise count it here.
+        const pagesRead = await loadRest();
+        setReplies((prev) => prev.some((r) => r.replyId === posted.replyId) ? prev : [...prev, posted]);
+        if (pagesRead === 0) setThread((t) => (t ? { ...t, replyCount: t.replyCount + 1 } : t));
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-        // As on the thread screen: refresh so the new post gets sk / canEdit /
-        // canDelete (Edit and Delete need them).
-        setTimeout(reloadThread, 1200);
+        // loungePostThreadReply v6+ returns sk / canEdit / canDelete. Older
+        // versions don't: reload the loaded pages to get them (Edit / Delete).
+        if (!res.reply.sk) setTimeout(() => { reloadLoaded(); }, 1200);
       } else if (res.result === 'rejected_minor') {
         setSubmitError("That didn't quite fit the vibe — give it another go! 💛");
       } else {
@@ -449,7 +447,15 @@ export default function IrisThoughtsScreen() {
       </View>
 
       {/* MESSAGES */}
-      <ScrollView ref={scrollRef} style={styles.messages} contentContainerStyle={styles.messagesContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.messages}
+        contentContainerStyle={styles.messagesContent}
+        showsVerticalScrollIndicator={false}
+        // Next page as the member nears the bottom.
+        onScroll={(e) => { if (nextKey && nearBottom(e)) loadMore(); }}
+        scrollEventThrottle={200}
+      >
           {(thread?.body ?? paramPrompt) ? (
             <View style={styles.threadBody}>
               <Text style={styles.threadBodyText} maxFontSizeMultiplier={1.3}>{thread?.body ?? paramPrompt}</Text>
@@ -499,6 +505,7 @@ export default function IrisThoughtsScreen() {
               </ReplyAnchor>
             ))
           )}
+          <LoadMoreReplies hasMore={!!nextKey} loading={loadingMore} failed={loadMoreFailed} onPress={() => { loadMore(); }} tone="dark" />
           <View style={{ height: spacing.xl }} />
       </ScrollView>
 

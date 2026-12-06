@@ -20,6 +20,8 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
+import { useThreadReplies, nearBottom } from '../../../../components/lounge/useThreadReplies';
+import { LoadMoreReplies } from '../../../../components/lounge/LoadMoreReplies';
 import {
   apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
 } from '../../../../components/lounge/deletePost';
@@ -54,10 +56,14 @@ type Thread = {
   // Admin's "Allow Anonymous Posts": members may post top-level posts anonymously.
   allowsAnonymous?: boolean;
 };
-type ThreadResponse = { thread: Thread; replies: Reply[]; count: number; nextKey: string | null };
 type ThreadBook = { workId: string; title: string; author: string; coverUrl: string | null };
 
 const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+
+const normalizeReply = (r: Reply): Reply => ({ ...r, reactions: r.reactions ?? [] });
+// A reply-notification target on a later page: read at most this many pages
+// to find it.
+const DEEP_LINK_MAX_PAGES = 10;
 
 const ANONYMOUS_NAME = 'Anonymous';
 const isAnonymous = (r: Pick<Reply, 'anonymous' | 'userId'>) => !!r.anonymous || r.userId === null;
@@ -257,7 +263,12 @@ export default function LoungeThreadScreen() {
   const rawId = Array.isArray(id) ? id[0] : id;
   const threadId = rawId ? decodeURIComponent(rawId) : null;
 
-  const [thread, setThread] = useState<Thread | null>(null);
+  // Replies a page at a time (50, oldest first); see useThreadReplies.
+  const {
+    thread, setThread, replies, setReplies, nextKey, loading, error: loadFailed,
+    loadingMore, loadMoreFailed, loadMore, loadUntil, loadRest, reloadLoaded,
+  } = useThreadReplies<Thread, Reply>(threadId, normalizeReply);
+  const error = !threadId ? 'No thread specified.' : loadFailed ? "Couldn't load this thread right now." : null;
 
   // Book Club: flagged by the Lounge card's route (kind=book_club) or by the
   // thread itself. The book comes from the thread if the backend sends it,
@@ -273,10 +284,6 @@ export default function LoungeThreadScreen() {
   const isBookClub = firstParam(kind) === 'book_club' || thread?.type === 'BOOK_CLUB' || !!thread?.book;
   const clubBook = isBookClub ? (thread?.book ?? routeBook) : null;
   const replySource = isBookClub ? 'book_club' : 'lounge_reply';
-  const [replies, setReplies] = useState<Reply[]>([]);
-  const [nextKey, setNextKey] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -325,17 +332,9 @@ export default function LoungeThreadScreen() {
     setReplies((prev) => prev.filter((r) => r.userId !== userId));
   }, []);
 
-  // Reload after the server says a post is gone (reply to / edit a deleted post).
-  const reloadThread = useCallback(() => {
-    if (!threadId) return;
-    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
-      .then((res) => {
-        setThread(res.thread);
-        setReplies(res.replies.map((r) => ({ ...r, reactions: r.reactions ?? [] })));
-        setNextKey(res.nextKey);
-      })
-      .catch(() => {});
-  }, [threadId]);
+  // Reload after the server says a post is gone (reply to / edit a deleted
+  // post): as many pages as were loaded, so the member keeps their place.
+  const reloadThread = useCallback(() => { reloadLoaded(); }, [reloadLoaded]);
 
   // A deleted post leaves the list; quotes of it become "deleted comment".
   const removeDeletedReply = useCallback((replyId: string, lowerCount: boolean) => {
@@ -359,16 +358,7 @@ export default function LoungeThreadScreen() {
   }, [threadId, removeDeletedReply, showToast]);
 
   useEffect(() => {
-    if (!threadId) { setError('No thread specified.'); setLoading(false); return; }
-    apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
-      .then((res) => {
-        setThread(res.thread);
-        setReplies(res.replies.map((r) => ({ ...r, reactions: r.reactions ?? [] })));
-        setNextKey(res.nextKey);
-      })
-      .catch(() => setError("Couldn't load this thread right now."))
-      .finally(() => setLoading(false));
-
+    if (!threadId) return;
     // Guests have no block list.
     hasSession().then((signedIn) => {
       if (!signedIn) return;
@@ -379,25 +369,31 @@ export default function LoungeThreadScreen() {
   }, [threadId]);
 
   const targetReplyId = firstParam(replyIdParam) ?? null;
+
+  // Opened from a reply notification: once the first page is in, load later
+  // pages until the reply is found (at most DEEP_LINK_MAX_PAGES). If every
+  // page is loaded and it isn't there, it was deleted: the thread opens at the
+  // top with a note. Replies from blocked members count as present. Runs once.
+  const [targetSearched, setTargetSearched] = useState(false);
+  const targetSearchStarted = useRef(false);
+  useEffect(() => {
+    if (targetSearchStarted.current || loading || !thread) return;
+    targetSearchStarted.current = true;
+    if (!targetReplyId) { setTargetSearched(true); return; }
+    loadUntil(targetReplyId, DEEP_LINK_MAX_PAGES).then((outcome) => {
+      setTargetSearched(true);
+      if (outcome === 'missing') showToast(COMMENT_DELETED_MESSAGE);
+    });
+  }, [loading, thread, targetReplyId, loadUntil, showToast]);
+
+  // Scrolls to the target once the search is done (it gives up quietly if
+  // the reply isn't loaded).
   const replyAnchor = useReplyAnchor(
     scrollRef,
     targetReplyId,
-    !loading && !!thread,
+    !loading && !!thread && targetSearched,
     replies.filter((r) => !isBlocked(r, blockedUsers)).map((r) => r.replyId),
   );
-
-  // Opened from a reply notification whose reply is gone: the thread opens at
-  // the top with a note. Only when every reply is loaded (nextKey null), since
-  // otherwise it may just be on a later page. Checked once, on first load;
-  // replies from blocked members still count as present.
-  const missingChecked = useRef(false);
-  useEffect(() => {
-    if (missingChecked.current || loading || !thread || !targetReplyId) return;
-    missingChecked.current = true;
-    if (nextKey === null && !replies.some((r) => r.replyId === targetReplyId)) {
-      showToast(COMMENT_DELETED_MESSAGE);
-    }
-  }, [loading, thread, targetReplyId, nextKey, replies, showToast]);
 
   const handleReact = useCallback(async (replyId: string, emoji: string) => {
     if (!threadId) return;
@@ -468,20 +464,27 @@ export default function LoungeThreadScreen() {
 
       if (res.result === 'published' && res.reply) {
         // anonymous falls back to what was sent, so a just-posted anonymous post
-        // never flashes the member's name before the refresh below.
-        setReplies((prev) => [...prev, { ...res.reply!, spoiler: res.reply!.spoiler ?? spoiler, anonymous: res.reply!.anonymous ?? sentAnonymous, reactions: [], editedAt: null, canEdit: true, sk: res.reply!.sk ?? '' }]);
+        // never flashes the member's name.
+        const posted: Reply = {
+          ...res.reply, spoiler: res.reply.spoiler ?? spoiler, anonymous: res.reply.anonymous ?? sentAnonymous,
+          reactions: [], editedAt: null, canEdit: true, sk: res.reply.sk ?? '',
+        };
         setText('');
         setSpoiler(false);
         setPostAnonymous(false);
         setReplyingTo(null);
+        // Newer replies not loaded yet: load them first, so the new reply lands
+        // at the true end, after everyone else's. Those pages also bring a
+        // fresh reply count; otherwise count it here.
+        const pagesRead = await loadRest();
+        setReplies((prev) => prev.some((r) => r.replyId === posted.replyId)
+          ? prev.map((r) => (r.replyId === posted.replyId ? { ...r, anonymous: r.anonymous ?? posted.anonymous } : r))
+          : [...prev, posted]);
+        if (pagesRead === 0) setThread((t) => (t ? { ...t, replyCount: t.replyCount + 1 } : t));
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-        // Refresh in background to populate sk on newly posted replies (required for edits)
-        setTimeout(() => {
-          if (!threadId) return;
-          apiGet<ThreadResponse>(`/lounge/thread/replies?threadId=${encodeURIComponent(threadId)}`)
-            .then((fresh) => setReplies(fresh.replies.map((r) => ({ ...r, reactions: r.reactions ?? [] }))))
-            .catch(() => {});
-        }, 1200);
+        // loungePostThreadReply v6+ returns sk / canEdit / canDelete. Older
+        // versions don't: reload the loaded pages to get them (Edit / Delete).
+        if (!res.reply.sk) setTimeout(() => { reloadLoaded(); }, 1200);
       } else if (res.result === 'rejected_minor') {
         setSubmitError("That reply didn't quite fit the vibe — give it another go! 💛");
       }
@@ -573,7 +576,15 @@ export default function LoungeThreadScreen() {
       )}
       {/* REPLIES + THREAD CARD (all in one scroll) */}
       <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
-      <ScrollView ref={scrollRef} style={styles.replies} contentContainerStyle={styles.repliesContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.replies}
+        contentContainerStyle={styles.repliesContent}
+        showsVerticalScrollIndicator={false}
+        // Next page as the member nears the bottom.
+        onScroll={(e) => { if (nextKey && nearBottom(e)) loadMore(); }}
+        scrollEventThrottle={200}
+      >
         {/* Thread card at top of scroll */}
         <View style={[styles.threadCard, isIrisChat && styles.threadCardIris]}>
           <View style={styles.threadCardHeader}>
@@ -657,6 +668,7 @@ export default function LoungeThreadScreen() {
             </ReplyAnchor>
           ))
         )}
+        <LoadMoreReplies hasMore={!!nextKey} loading={loadingMore} failed={loadMoreFailed} onPress={() => { loadMore(); }} />
         <View style={{ height: spacing.xl }} />
       </ScrollView>
 
