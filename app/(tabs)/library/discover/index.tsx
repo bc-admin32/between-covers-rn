@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, SectionList,
-  StyleSheet, ActivityIndicator,
+  StyleSheet, ActivityIndicator, Alert,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { CaretLeft, MagnifyingGlass } from '../../../../components/icons';
@@ -185,8 +185,12 @@ export default function LibraryDiscoverScreen() {
     mode === 'search' ? sections : filterItems.length > 0 ? [{ type: 'filtered', label: '', items: filterItems }] : [];
   const isLoading = mode === 'search' ? isSearching : isFiltering;
 
+  // "✓ Added" and the menu closing happen at once; on failure the "+ Add"
+  // button comes back with an error.
   async function addBook(book: DiscoverItem, status: StatusType) {
     if (added[book.workId]) return;
+    setAdded((prev) => ({ ...prev, [book.workId]: true }));
+    setActiveMenu(null);
     try {
       // Guests save on-device; flushed to the account after sign-up.
       if (!(await hasSession())) {
@@ -202,8 +206,6 @@ export default function LibraryDiscoverScreen() {
           primarySubgenre: book.primarySubgenre,
           triggers: book.triggers,
         });
-        setAdded((prev) => ({ ...prev, [book.workId]: true }));
-        setActiveMenu(null);
         return;
       }
       await apiPost('/library', {
@@ -216,9 +218,14 @@ export default function LibraryDiscoverScreen() {
         status,
         source: 'discover',
       });
-      setAdded((prev) => ({ ...prev, [book.workId]: true }));
-      setActiveMenu(null);
-    } catch {}
+    } catch {
+      setAdded((prev) => {
+        const next = { ...prev };
+        delete next[book.workId];
+        return next;
+      });
+      Alert.alert("Couldn't add this book", 'Please try again.');
+    }
   }
 
   // Filtered so SectionList's ListEmptyComponent triggers reliably (sections

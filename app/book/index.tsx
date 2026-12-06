@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, Image, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Alert,
@@ -79,8 +79,16 @@ export default function BookDetailsScreen() {
 
   const [data, setData] = useState<BookDetailResponse | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [adding, setAdding] = useState(false);
   const [savedStatus, setSavedStatus] = useState<string | null>(null);
+  // Status taps update the buttons at once; the writes go to the server one
+  // at a time through writeChain. The last tap wins: a queued change that a
+  // newer tap has replaced is skipped. confirmedStatus is what the server (or
+  // the guest store) last accepted, null while the book isn't saved; a failed
+  // write puts the buttons back to it.
+  const writeChain = useRef<Promise<void>>(Promise.resolve());
+  const tapSeq = useRef(0);
+  const confirmedStatus = useRef<LibraryStatus | null>(null);
+  const addStarted = useRef(false);
   const [userCommunityRating, setUserCommunityRating] = useState<Verdict | null>(null);
   const [ratingSummary, setRatingSummary] = useState<RatingSummary | null>(null);
   const [savingRating, setSavingRating] = useState(false);
@@ -107,6 +115,7 @@ export default function BookDetailsScreen() {
             };
           }
         }
+        confirmedStatus.current = res.libraryItem?.status ?? null;
         setData(res);
         setUserCommunityRating((res.userCommunityRating as Verdict) ?? null);
         setRatingSummary(res.ratingSummary ?? null);
@@ -120,89 +129,130 @@ export default function BookDetailsScreen() {
     else setLoaded(true);
   }, [workId]);
 
-  async function handleAddToLibrary(status: LibraryStatus) {
-    if (!data?.work) return;
-    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
-    setAdding(true);
-    try {
-      const guest = !(await hasSession());
-      if (guest) {
-        // Saved on-device; lib/guest flushes it via this same /library/add
-        // payload after sign-up.
-        await saveGuestBook({
-          workId: data.work.workId,
-          title: data.work.title,
-          primaryAuthor: data.work.primaryAuthor,
-          coverUrl: data.work.coverUrl,
-          status,
-          triggers: data.work.triggers ?? undefined,
-        });
-      } else {
-        await apiPost('/library/add', {
-          workId: data.work.workId,
-          title: data.work.title,
-          primaryAuthor: data.work.primaryAuthor,
-          coverUrl: data.work.coverUrl,
-          status,
-        });
-      }
-      track('book_added_to_library', {
-        workId: data.work.workId,
-        status,
-      });
-      setSavedStatus(status);
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              libraryItem: {
-                status,
-                rating: null,
-                userSpiceLevel: null,
-                userTriggers: [],
-                userTropes: [],
-                userTaggedAt: null,
-                finishedAt: status === 'FINISHED' ? new Date().toISOString() : null,
-              },
-            }
-          : prev,
-      );
-      // Tagging (PATCH /library/:workId) needs an account.
-      if (status === 'FINISHED' && !guest) {
-        if (await getFinishedBookPromptEnabled()) {
-          setTagModalVisible(true);
-        }
-        // Satisfaction moment: user finished a book they discovered through
-        // the app. Native prompt only — never gates anything here, and
-        // iOS/Android's own throttling means this is safe to call without
-        // our own frequency cap (see lib/reviewPrompt.ts). Independent of
-        // the tag-modal preference above — turning off the rating prompt
-        // doesn't affect this.
-        maybeRequestReview();
-      }
-    } catch {}
-    setAdding(false);
+  function enqueueWrite(task: () => Promise<void>) {
+    const next = writeChain.current.then(task);
+    writeChain.current = next.catch(() => {});
   }
 
-  async function updateStatus(status: LibraryStatus) {
-    const from = data?.libraryItem?.status ?? null;
-    if (from === status) return;
-    const wasFinished = from === 'FINISHED';
-    try {
+  function showShelfError() {
+    Alert.alert("Couldn't update your shelf", 'Please try again.');
+  }
+
+  // Shows the status on the buttons (null: back to "Add to Library").
+  function showStatus(status: LibraryStatus | null) {
+    setData((prev) => {
+      if (!prev) return prev;
+      if (!status) return { ...prev, libraryItem: null };
+      return prev.libraryItem
+        ? { ...prev, libraryItem: { ...prev.libraryItem, status } }
+        : prev;
+    });
+  }
+
+  // Finished: the tag / rating prompt and the store-review prompt, once the
+  // server has accepted it. Tagging (PATCH /library/:workId) needs an account.
+  async function afterFinished(guest: boolean) {
+    if (guest) return;
+    if (await getFinishedBookPromptEnabled()) setTagModalVisible(true);
+    // Native prompt only — never gates anything here, and iOS/Android's own
+    // throttling means this is safe to call without our own frequency cap
+    // (see lib/reviewPrompt.ts). Independent of the tag-modal preference.
+    maybeRequestReview();
+  }
+
+  function handleAddToLibrary(status: LibraryStatus) {
+    if (!data?.work || addStarted.current) return;
+    const work = data.work;
+    addStarted.current = true;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    const seq = ++tapSeq.current;
+    // At once: the "in your library" buttons, with this status.
+    setSavedStatus(status);
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            libraryItem: {
+              status,
+              rating: null,
+              userSpiceLevel: null,
+              userTriggers: [],
+              userTropes: [],
+              userTaggedAt: null,
+              finishedAt: status === 'FINISHED' ? new Date().toISOString() : null,
+            },
+          }
+        : prev,
+    );
+    // Never skipped: later status taps wait for it (their PATCH needs the book saved).
+    enqueueWrite(async () => {
       const guest = !(await hasSession());
-      if (guest) await updateGuestBookStatus(workId, status);
-      else await apiPatch(`/library/${workId}`, { status });
-      track('book_status_changed', { workId, from, to: status });
-      setData((prev) =>
-        prev && prev.libraryItem ? { ...prev, libraryItem: { ...prev.libraryItem, status } } : prev
-      );
-      if (status === 'FINISHED' && !wasFinished && !guest) {
-        if (await getFinishedBookPromptEnabled()) {
-          setTagModalVisible(true);
+      try {
+        if (guest) {
+          // Saved on-device; lib/guest flushes it via this same /library/add
+          // payload after sign-up.
+          await saveGuestBook({
+            workId: work.workId,
+            title: work.title,
+            primaryAuthor: work.primaryAuthor,
+            coverUrl: work.coverUrl,
+            status,
+            triggers: work.triggers ?? undefined,
+          });
+        } else {
+          await apiPost('/library/add', {
+            workId: work.workId,
+            title: work.title,
+            primaryAuthor: work.primaryAuthor,
+            coverUrl: work.coverUrl,
+            status,
+          });
         }
-        maybeRequestReview();
+      } catch {
+        // Not saved: back to "Add to Library", and drop any status taps
+        // queued behind it.
+        tapSeq.current += 1;
+        confirmedStatus.current = null;
+        addStarted.current = false;
+        setSavedStatus(null);
+        showStatus(null);
+        showShelfError();
+        return;
       }
-    } catch {}
+      confirmedStatus.current = status;
+      track('book_added_to_library', { workId: work.workId, status });
+      if (status === 'FINISHED' && seq === tapSeq.current) await afterFinished(guest);
+    });
+  }
+
+  function updateStatus(status: LibraryStatus) {
+    if (data?.libraryItem?.status === status) return;
+    const seq = ++tapSeq.current;
+    showStatus(status);
+    enqueueWrite(async () => {
+      // A newer tap replaced this one; its own write follows.
+      if (seq !== tapSeq.current) return;
+      const from = confirmedStatus.current;
+      // The add failed, or this is already what the server has.
+      if (from === null || from === status) return;
+      const guest = !(await hasSession());
+      try {
+        if (guest) await updateGuestBookStatus(workId, status);
+        else await apiPatch(`/library/${workId}`, { status });
+      } catch {
+        // Only put it back if nothing newer was tapped meanwhile.
+        if (seq === tapSeq.current) {
+          showStatus(confirmedStatus.current);
+          showShelfError();
+        }
+        return;
+      }
+      confirmedStatus.current = status;
+      track('book_status_changed', { workId, from, to: status });
+      if (status === 'FINISHED' && from !== 'FINISHED' && seq === tapSeq.current) {
+        await afterFinished(guest);
+      }
+    });
   }
 
   async function removeFromLibrary() {
@@ -212,6 +262,9 @@ export default function BookDetailsScreen() {
         text: 'Remove', style: 'destructive',
         onPress: async () => {
           try {
+            // Let any status change still being sent land first, so the
+            // remove can't arrive before the add.
+            await writeChain.current;
             if (await hasSession()) await apiDelete(`/library/${workId}`);
             else await removeGuestBook(workId);
             handleBack();
@@ -390,7 +443,6 @@ export default function BookDetailsScreen() {
                     key={status}
                     style={[styles.statusButton, savedStatus === status && styles.statusButtonActive]}
                     onPress={() => handleAddToLibrary(status)}
-                    disabled={adding}
                   >
                     <Text style={[styles.statusButtonText, savedStatus === status && styles.statusButtonTextActive]}>
                       {savedStatus === status ? '✓ ' : ''}{LIBRARY_STATUS_LABELS[status]}
