@@ -157,7 +157,7 @@ export default function MonthlySubmitScreen() {
         // can rework it. loungeMonthlySubmit v5 sends no message here today,
         // so the fallback is what members see until it does.
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-        setSubmitError(res.message ?? "That didn't quite fit the prompt — give it another go! 💛");
+        setSubmitError(res.message ?? "Oh, we love a juicy confession, but let's reword that one and try again. 🩷");
         return;
       }
       setSubmitted(true);
