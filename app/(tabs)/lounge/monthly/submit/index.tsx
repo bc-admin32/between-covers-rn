@@ -146,12 +146,20 @@ export default function MonthlySubmitScreen() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      await apiPost('/lounge/monthly/submit', {
+      const res = await apiPost<{ result?: string; message?: string }>('/lounge/monthly/submit', {
         promptId,
         content: text.trim(),
         // Confessions are always anonymous.
         anonymous: true,
       });
+      if (res?.result === 'rejected_minor') {
+        // Screening refused it: nothing was posted. Keep their text so they
+        // can rework it. loungeMonthlySubmit v5 sends no message here today,
+        // so the fallback is what members see until it does.
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        setSubmitError(res.message ?? "That didn't quite fit the prompt — give it another go! 💛");
+        return;
+      }
       setSubmitted(true);
     } catch {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
