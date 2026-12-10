@@ -29,6 +29,7 @@ import {
 const normalizeReply = (r: Reply): Reply => ({ ...r, reactions: r.reactions ?? [] });
 // A reply-notification target on a later page: read at most this many pages.
 const DEEP_LINK_MAX_PAGES = 10;
+import IrisAttachment, { type IrisAttachmentData } from '../../../../components/lounge/IrisAttachment';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -51,6 +52,8 @@ type Thread = {
   replyCount: number; createdAt: string;
   // Set once the discussion is closed.
   closed?: boolean;
+  // loungeGetThreadReplies v10: optional image or book grid.
+  attachment?: IrisAttachmentData;
 };
 
 function timeAgo(iso: string): string {
@@ -468,6 +471,7 @@ export default function IrisThoughtsScreen() {
               <Text style={styles.threadBodyText} maxFontSizeMultiplier={1.3}>{thread?.body ?? paramPrompt}</Text>
             </View>
           ) : null}
+          {thread?.attachment ? <IrisAttachment attachment={thread.attachment} /> : null}
           {loading ? (
             <View style={styles.repliesLoading}>
               <ActivityIndicator color={colors.primary} />
