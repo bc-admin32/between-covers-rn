@@ -19,6 +19,7 @@ import {
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
+import IrisAttachment, { type IrisAttachmentData } from '../../../../components/lounge/IrisAttachment';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -35,6 +36,8 @@ type Thread = {
   replyCount: number; createdAt: string;
   // Set once the discussion is closed.
   closed?: boolean;
+  // loungeGetThreadReplies v10: optional image or book grid.
+  attachment?: IrisAttachmentData;
 };
 type ThreadResponse = { thread: Thread; replies: Reply[]; count: number; nextKey: string | null };
 
@@ -331,6 +334,7 @@ export default function IrisThoughtsScreen() {
               <Text style={styles.threadBodyText} maxFontSizeMultiplier={1.3}>{thread?.body ?? paramPrompt}</Text>
             </View>
           ) : null}
+          {thread?.attachment ? <IrisAttachment attachment={thread.attachment} /> : null}
           {replies.length === 0 ? (
             <View style={styles.emptyReplies}>
               <Text style={styles.emptyRepliesTitle}>Be the first to share your thoughts…</Text>
