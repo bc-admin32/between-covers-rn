@@ -180,6 +180,45 @@ export type TurnDetectorDiagnostics = {
   inTurn: boolean;
 };
 
+// ── Fixed 100 ms frames ──
+// The detector judges each piece of audio as a whole (its loudness, and
+// whether it counts as speech or silence), so it needs short, even pieces.
+// The recorder doesn't guarantee that: on iOS SDK 58 builds it hands over
+// 0.4–1.1 s at a time, and one long chunk averages a word with the silence
+// around it. PcmFramer cuts whatever arrives into 100 ms frames (3,200
+// bytes of 16 kHz 16-bit mono). A remainder under one frame is held for the
+// next chunk, so no audio is lost and no sample is split.
+export const FRAME_MS = 100;
+export const FRAME_BYTES = FRAME_MS * BYTES_PER_MS;
+
+export class PcmFramer {
+  private carry: Uint8Array = new Uint8Array(0);
+
+  // Frames completed by this chunk (possibly none). The frames are views of
+  // a buffer nothing else writes to.
+  push(bytes: Uint8Array): Uint8Array[] {
+    let buf = bytes;
+    if (this.carry.length > 0) {
+      buf = new Uint8Array(this.carry.length + bytes.length);
+      buf.set(this.carry, 0);
+      buf.set(bytes, this.carry.length);
+    }
+    const frames: Uint8Array[] = [];
+    let offset = 0;
+    while (buf.length - offset >= FRAME_BYTES) {
+      frames.push(buf.subarray(offset, offset + FRAME_BYTES));
+      offset += FRAME_BYTES;
+    }
+    this.carry = buf.slice(offset);
+    return frames;
+  }
+
+  // Bytes held back for the next chunk.
+  get pendingBytes(): number { return this.carry.length; }
+
+  reset(): void { this.carry = new Uint8Array(0); }
+}
+
 export class TurnDetector {
   private mode: DetectorMode = 'paused';
   private preroll: Uint8Array[] = [];

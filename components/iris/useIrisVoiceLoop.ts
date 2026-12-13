@@ -10,7 +10,7 @@ import {
 } from '../../lib/irisVoiceStream';
 import { markIrisVoiceTermsRequired } from '../../lib/irisVoiceTerms';
 import {
-  TurnDetector, SAMPLE_RATE, base64ToBytes, buildWav, floatRms, pcm16Rms,
+  TurnDetector, PcmFramer, SAMPLE_RATE, base64ToBytes, buildWav, floatRms, pcm16Rms,
   DEFAULT_SPEECH_TUNING, IOS_SPEECH_TUNING, PAUSE_BUCKET_LIMITS_MS, type TurnInfo,
 } from '../../lib/irisVoiceAudio';
 import { breadcrumb, currentTrail, endBreadcrumbs, recentBreadcrumbs } from '../../lib/crashCapture';
@@ -95,6 +95,10 @@ const MIN_REPORT_SESSION_MS = 3000;
 // Upper bounds of the level histogram buckets; the last bucket is "≥ 0.05".
 const RMS_BUCKET_LIMITS = [0.002, 0.005, 0.01, 0.02, 0.05];
 
+// chunks / bytes / min- and maxChunkBytes / first- and lastChunkAt describe
+// what the recorder delivered (unchanged meaning, so older reports compare).
+// The level fields (peakRms, zeroChunks, rmsHistogram) are per 100 ms frame,
+// what the detector actually judges (see PcmFramer).
 type VoiceStats = {
   startedAt: number;
   permission: 'unknown' | 'granted' | 'denied';
@@ -103,6 +107,7 @@ type VoiceStats = {
   firstChunkAt: number | null;
   lastChunkAt: number | null;
   chunks: number;
+  frames: number;
   nonStringChunks: number;
   nonStringType: string | null;
   bytes: number;
@@ -132,6 +137,7 @@ function newStats(): VoiceStats {
     firstChunkAt: null,
     lastChunkAt: null,
     chunks: 0,
+    frames: 0,
     nonStringChunks: 0,
     nonStringType: null,
     bytes: 0,
@@ -151,15 +157,21 @@ function newStats(): VoiceStats {
   };
 }
 
-function recordChunk(s: VoiceStats, bytes: Uint8Array): number {
+// One delivery from the recorder, whatever its size.
+function recordChunk(s: VoiceStats, bytes: Uint8Array): void {
   const now = Date.now();
-  const rms = pcm16Rms(bytes);
   if (s.firstChunkAt === null) s.firstChunkAt = now;
   s.lastChunkAt = now;
   s.chunks++;
   s.bytes += bytes.length;
   s.minChunkBytes = s.chunks === 1 ? bytes.length : Math.min(s.minChunkBytes, bytes.length);
   s.maxChunkBytes = Math.max(s.maxChunkBytes, bytes.length);
+}
+
+// One 100 ms frame: its level, for the level diagnostics.
+function recordFrame(s: VoiceStats, bytes: Uint8Array): number {
+  const rms = pcm16Rms(bytes);
+  s.frames++;
   s.peakRms = Math.max(s.peakRms, rms);
   if (bytes.every((b) => b === 0)) s.zeroChunks++;
   const bucket = RMS_BUCKET_LIMITS.findIndex((limit) => rms < limit);
@@ -180,6 +192,7 @@ function summarizeStats(s: VoiceStats) {
     startError: s.startError,
     firstChunkAfterMs: s.firstChunkAt === null ? null : s.firstChunkAt - s.startedAt,
     chunks: s.chunks,
+    frames: s.frames,
     nonStringChunks: s.nonStringChunks,
     nonStringType: s.nonStringType,
     bytes: s.bytes,
@@ -394,6 +407,8 @@ export function useIrisVoiceLoop(opts: Options) {
   // when startRecording resolves, which can be later (audio said in between
   // was dropped).
   const startingRef = useRef(false);
+  // Cuts each recorder delivery into 100 ms frames for the detector.
+  const framerRef = useRef(new PcmFramer());
 
   const { startRecording, stopRecording } = useAudioRecorder();
 
@@ -819,47 +834,56 @@ export function useIrisVoiceLoop(opts: Options) {
       listen();
     }
     const bytes = base64ToBytes(event.data);
-    const rms = recordChunk(stats, bytes);
-    if (stats.chunks === 1) {
-      breadcrumb(`voice: first chunk (${bytes.length} bytes, rms ${rms.toFixed(4)})`);
-    } else if (stats.chunks % 100 === 0) {
-      const d = detectorRef.current.getDiagnostics();
-      breadcrumb(
-        `voice: ${stats.chunks} chunks, peak ${stats.peakRms.toFixed(4)}, ` +
-        `threshold ${d.speechThreshold.toFixed(4)}, floor ${d.noiseFloor.toFixed(4)}, mode ${d.mode}`
-      );
-    }
-    const ev = detectorRef.current.push(bytes);
-    // The "hearing you" glow follows the mic while the user talks.
-    if (phaseRef.current === 'hearing') {
-      const target = Math.min(1, rms / MIC_LEVEL_FULL_RMS);
-      micSmoothRef.current = micSmoothRef.current * 0.5 + target * 0.5;
-      micLevel.setValue(micSmoothRef.current);
-    } else if (micSmoothRef.current !== 0) {
-      micSmoothRef.current = 0;
-      micLevel.setValue(0);
-    }
-    if (!ev) return;
-    breadcrumb(`voice: ${ev.type}`);
-    if (ev.type === 'speechStart') stats.speechStarts++;
-    else if (ev.type === 'bargeIn') stats.bargeIns++;
-    else if (ev.type === 'turnEnd') stats.turnEnds++;
-    else if (ev.type === 'turnDropped') stats.blipsDropped++;
-    if (ev.type === 'speechStart') {
-      setError(null);
-      setReplyText(null);
-      setPhase('hearing');
-    } else if (ev.type === 'bargeIn') {
-      // The interrupt starts the user's turn, so she's already hearing them.
-      stopPlayback();
-      setReplyText(null);
-      setPhase('hearing');
-    } else if (ev.type === 'turnDropped') {
-      // A blip (tap, cough): not sent, so no wait while it's checked.
-      breadcrumb(`voice: blip dropped (${ev.speechMs} ms of speech)`);
-      listen();
-    } else if (ev.type === 'turnEnd') {
-      sendTurn(ev.chunks, ev.info);
+    recordChunk(stats, bytes);
+    if (stats.chunks === 1) breadcrumb(`voice: first chunk (${bytes.length} bytes)`);
+    // The detector sees even 100 ms frames, whatever size arrived.
+    for (const frame of framerRef.current.push(bytes)) handleFrame(frame);
+
+    function handleFrame(frame: Uint8Array) {
+      const rms = recordFrame(stats, frame);
+      if (stats.frames === 1) {
+        breadcrumb(`voice: first frame (rms ${rms.toFixed(4)})`);
+      } else if (stats.frames % 100 === 0) {
+        const d = detectorRef.current.getDiagnostics();
+        breadcrumb(
+          `voice: ${stats.frames} frames (${stats.chunks} chunks), peak ${stats.peakRms.toFixed(4)}, ` +
+          `threshold ${d.speechThreshold.toFixed(4)}, floor ${d.noiseFloor.toFixed(4)}, mode ${d.mode}`
+        );
+      }
+      const ev = detectorRef.current.push(frame);
+      // The "hearing you" glow follows the mic while the user talks.
+      if (phaseRef.current === 'hearing') {
+        const target = Math.min(1, rms / MIC_LEVEL_FULL_RMS);
+        micSmoothRef.current = micSmoothRef.current * 0.5 + target * 0.5;
+        micLevel.setValue(micSmoothRef.current);
+      } else if (micSmoothRef.current !== 0) {
+        micSmoothRef.current = 0;
+        micLevel.setValue(0);
+      }
+      if (!ev) return;
+      breadcrumb(`voice: ${ev.type}`);
+      if (ev.type === 'speechStart') stats.speechStarts++;
+      else if (ev.type === 'bargeIn') stats.bargeIns++;
+      else if (ev.type === 'turnEnd') stats.turnEnds++;
+      else if (ev.type === 'turnDropped') stats.blipsDropped++;
+      if (ev.type === 'speechStart') {
+        setError(null);
+        setReplyText(null);
+        setPhase('hearing');
+      } else if (ev.type === 'bargeIn') {
+        // The interrupt starts the user's turn, so she's already hearing them.
+        stopPlayback();
+        setReplyText(null);
+        setPhase('hearing');
+      } else if (ev.type === 'turnDropped') {
+        // A blip (tap, cough): not sent, so no wait while it's checked.
+        breadcrumb(`voice: blip dropped (${ev.speechMs} ms of speech)`);
+        listen();
+      } else if (ev.type === 'turnEnd') {
+        // Frames after this in the same delivery go to the paused detector
+        // and are dropped, as audio during a pending turn always has been.
+        sendTurn(ev.chunks, ev.info);
+      }
     }
   }, [listen, micLevel, sendTurn, setPhase, stopPlayback]);
 
@@ -869,6 +893,7 @@ export function useIrisVoiceLoop(opts: Options) {
     let cancelled = false;
     activeRef.current = true;
     statsRef.current = newStats();
+    framerRef.current.reset();
     const stats = statsRef.current;
     setError(null);
     setReplyText(null);
@@ -980,6 +1005,7 @@ export function useIrisVoiceLoop(opts: Options) {
       cancelled = true;
       activeRef.current = false;
       startingRef.current = false;
+      framerRef.current.reset();
       turnGenRef.current++; // drop playback for any request still in flight
       detectorRef.current.setMode('paused');
       stopPlayback();
