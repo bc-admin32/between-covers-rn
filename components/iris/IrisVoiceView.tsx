@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import * as Haptics from 'expo-haptics';
 import {
   View, Text, Image, Pressable, Animated, Easing, StyleSheet, ScrollView, Linking, AccessibilityInfo,
 } from 'react-native';
@@ -17,6 +18,7 @@ const AVATAR = require('../../assets/images/iris-voice-avatar.png');
 const A11Y_LABELS: Record<VoicePhase, string> = {
   idle: 'Iris voice chat',
   listening: 'Iris is listening',
+  hearing: 'Iris hears you',
   thinking: 'Iris is thinking',
   speaking: 'Iris is speaking. Double-tap to interrupt.',
 };
@@ -30,6 +32,7 @@ const ERROR_TEXT: Record<VoiceErrorKind, string> = {
 type Props = {
   phase: VoicePhase;
   level: Animated.Value; // 0–1, Iris's playback level
+  micLevel: Animated.Value; // 0–1, the user's voice while phase is 'hearing'
   replyText: string | null; // shown when a reply came back without audio
   books: IrisBook[]; // every book recommended this session, newest first (the tray)
   onOpenBook: (book: IrisBook) => void;
@@ -40,11 +43,28 @@ type Props = {
   notice?: string | null;
 };
 
-// State is shown only by the circle: still while listening, a slow soft
-// breathing glow while thinking, and a glow that follows Iris's voice while
-// she speaks. No status words on screen; screen readers get labels instead.
-export default function IrisVoiceView({ phase, level, replyText, books, onOpenBook, error, onPressCircle, notice }: Props) {
+// State is shown only by the circle: dimmed while the mic is off (starting
+// up, paused, failed), a soft steady ring while listening, a glow that
+// follows the user's voice once she hears them, a slow soft breathing glow
+// while thinking, and a glow that follows Iris's voice while she speaks. No
+// status words on screen; screen readers get labels instead.
+export default function IrisVoiceView({ phase, level, micLevel, replyText, books, onOpenBook, error, onPressCircle, notice }: Props) {
   const breath = useRef(new Animated.Value(0)).current;
+  // A ring that pulses out once when the circle is tapped while she's
+  // starting up or listening (the tap doesn't start anything: she listens
+  // on her own), so the tap visibly registers.
+  const tapPulse = useRef(new Animated.Value(0)).current;
+
+  const handlePress = () => {
+    if (phase === 'idle' || phase === 'listening' || phase === 'hearing') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+      tapPulse.stopAnimation();
+      tapPulse.setValue(0);
+      Animated.timing(tapPulse, { toValue: 1, duration: 450, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    }
+    // Speaking: interrupts her. Paused: turns voice back on.
+    onPressCircle();
+  };
 
   useEffect(() => {
     if (phase !== 'thinking') {
@@ -98,6 +118,14 @@ export default function IrisVoiceView({ phase, level, replyText, books, onOpenBo
     opacity: level.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.8], extrapolate: 'clamp' }),
     transform: [{ scale: level.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1.4], extrapolate: 'clamp' }) }],
   };
+  const hearingGlow = {
+    opacity: micLevel.interpolate({ inputRange: [0, 1], outputRange: [0.2, 0.7], extrapolate: 'clamp' }),
+    transform: [{ scale: micLevel.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1.3], extrapolate: 'clamp' }) }],
+  };
+  const tapRing = {
+    opacity: tapPulse.interpolate({ inputRange: [0, 0.15, 1], outputRange: [0, 0.6, 0] }),
+    transform: [{ scale: tapPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.3] }) }],
+  };
   const thinkingGlow = {
     opacity: breath.interpolate({ inputRange: [0, 1], outputRange: [0.12, 0.35] }),
     transform: [{ scale: breath.interpolate({ inputRange: [0, 1], outputRange: [1.04, 1.14] }) }],
@@ -107,11 +135,14 @@ export default function IrisVoiceView({ phase, level, replyText, books, onOpenBo
     <View style={styles.screen}>
       <View style={styles.container}>
         <View style={styles.stage}>
+          {phase === 'listening' && <View pointerEvents="none" style={styles.listeningRing} />}
+          {phase === 'hearing' && <Animated.View pointerEvents="none" style={[styles.glow, hearingGlow]} />}
           {phase === 'speaking' && <Animated.View pointerEvents="none" style={[styles.glow, speakingGlow]} />}
           {phase === 'thinking' && <Animated.View pointerEvents="none" style={[styles.glow, thinkingGlow]} />}
+          <Animated.View pointerEvents="none" style={[styles.tapRing, tapRing]} />
           <Pressable
-            onPress={onPressCircle}
-            style={styles.circle}
+            onPress={handlePress}
+            style={[styles.circle, phase === 'idle' && styles.circleOff]}
             accessibilityRole="button"
             accessibilityLabel={A11Y_LABELS[phase]}
             accessibilityState={{ busy: phase === 'thinking' }}
@@ -170,6 +201,19 @@ const styles = StyleSheet.create({
     width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2,
     backgroundColor: '#E7AEB7',
   },
+  // Listening: a soft steady ring just outside the circle.
+  listeningRing: {
+    position: 'absolute',
+    width: CIRCLE + 16, height: CIRCLE + 16, borderRadius: (CIRCLE + 16) / 2,
+    borderWidth: 3, borderColor: 'rgba(231,174,183,0.7)',
+  },
+  tapRing: {
+    position: 'absolute',
+    width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2,
+    borderWidth: 3, borderColor: '#E7AEB7',
+  },
+  // The mic is off (starting up, paused, failed).
+  circleOff: { opacity: 0.55 },
   // The shadow lives on the circle and the round crop on the image, so the
   // crop doesn't clip the shadow on iOS.
   circle: {

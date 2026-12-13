@@ -30,13 +30,19 @@ const STEADY_PULSE = IS_FIRE;
 
 const REQUEST_TIMEOUT_MS = 45_000;
 
+// The "hearing you" glow follows the mic: this RMS is full glow. iOS's raw mic
+// is quieter than Android's gain-controlled one.
+const MIC_LEVEL_FULL_RMS = Platform.OS === 'ios' ? 0.04 : 0.1;
+
 // voice_turn_stuck: a turn that hasn't gone back to listening this long
 // after it ended is reported (once), unless a clip is still active.
 const STUCK_AFTER_MS = 30_000;
 const STUCK_ACTIVE_MS = 3_000;   // clip activity this recent = still playing
 const STUCK_RECHECK_MS = 10_000;
 
-export type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
+// idle: the mic is off (starting up, paused, or failed). listening: the mic
+// is on, waiting for the user. hearing: the user is talking (a turn started).
+export type VoicePhase = 'idle' | 'listening' | 'hearing' | 'thinking' | 'speaking';
 export type VoiceErrorKind = 'mic' | 'offline' | 'failed';
 
 type VoiceResponse = {
@@ -363,6 +369,9 @@ export function useIrisVoiceLoop(opts: Options) {
   const [replyText, setReplyText] = useState<string | null>(null);
   const [error, setError] = useState<VoiceErrorKind | null>(null);
   const level = useRef(new Animated.Value(0)).current;
+  // 0–1, the user's voice while phase is 'hearing' (drives that glow).
+  const micLevel = useRef(new Animated.Value(0)).current;
+  const micSmoothRef = useRef(0);
 
   const phaseRef = useRef<VoicePhase>('idle');
   const activeRef = useRef(false);
@@ -448,7 +457,7 @@ export function useIrisVoiceLoop(opts: Options) {
       stuckRef.current = null;
       if (gen !== turnGenRef.current || !activeRef.current) return;
       const phaseNow = phaseRef.current;
-      if (phaseNow === 'listening' || phaseNow === 'idle') return;
+      if (phaseNow === 'listening' || phaseNow === 'hearing' || phaseNow === 'idle') return;
       const reply = replyRef.current;
       // A long reply that is still playing isn't stuck.
       if (reply && Date.now() - reply.queue.lastActivityAt < STUCK_ACTIVE_MS) {
@@ -809,6 +818,15 @@ export function useIrisVoiceLoop(opts: Options) {
       );
     }
     const ev = detectorRef.current.push(bytes);
+    // The "hearing you" glow follows the mic while the user talks.
+    if (phaseRef.current === 'hearing') {
+      const target = Math.min(1, rms / MIC_LEVEL_FULL_RMS);
+      micSmoothRef.current = micSmoothRef.current * 0.5 + target * 0.5;
+      micLevel.setValue(micSmoothRef.current);
+    } else if (micSmoothRef.current !== 0) {
+      micSmoothRef.current = 0;
+      micLevel.setValue(0);
+    }
     if (!ev) return;
     breadcrumb(`voice: ${ev.type}`);
     if (ev.type === 'speechStart') stats.speechStarts++;
@@ -817,14 +835,16 @@ export function useIrisVoiceLoop(opts: Options) {
     if (ev.type === 'speechStart') {
       setError(null);
       setReplyText(null);
+      setPhase('hearing');
     } else if (ev.type === 'bargeIn') {
+      // The interrupt starts the user's turn, so she's already hearing them.
       stopPlayback();
       setReplyText(null);
-      setPhase('listening');
+      setPhase('hearing');
     } else if (ev.type === 'turnEnd') {
       sendTurn(ev.chunks, ev.info);
     }
-  }, [sendTurn, setPhase, stopPlayback]);
+  }, [micLevel, sendTurn, setPhase, stopPlayback]);
 
   // Start the mic when voice mode turns on; stop everything when it turns off.
   useEffect(() => {
@@ -952,6 +972,8 @@ export function useIrisVoiceLoop(opts: Options) {
         endBreadcrumbs(trail);
       });
       setPhase('idle');
+      micSmoothRef.current = 0;
+      micLevel.setValue(0);
       setReplyText(null);
       // Paused voice keeps this screen: don't leave an old error showing.
       setError(null);
@@ -972,5 +994,5 @@ export function useIrisVoiceLoop(opts: Options) {
     else listen();
   }, [endVoice, listen, stopPlayback]);
 
-  return { phase, level, replyText, error, interrupt };
+  return { phase, level, micLevel, replyText, error, interrupt };
 }

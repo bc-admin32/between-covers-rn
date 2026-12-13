@@ -42,6 +42,7 @@ export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, pau
       <IrisVoiceView
         phase={voice.phase}
         level={voice.level}
+        micLevel={voice.micLevel}
         replyText={voice.replyText}
         books={books}
         onOpenBook={onOpenBook}
