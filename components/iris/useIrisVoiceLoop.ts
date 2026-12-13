@@ -116,6 +116,7 @@ type VoiceStats = {
   speechStarts: number;
   bargeIns: number;
   turnEnds: number;
+  blipsDropped: number;
   turnsSent: number;
   repliesReceived: number;
   sendFailures: number;
@@ -142,6 +143,7 @@ function newStats(): VoiceStats {
     speechStarts: 0,
     bargeIns: 0,
     turnEnds: 0,
+    blipsDropped: 0,
     turnsSent: 0,
     repliesReceived: 0,
     sendFailures: 0,
@@ -194,6 +196,7 @@ function summarizeStats(s: VoiceStats) {
     speechStarts: s.speechStarts,
     bargeIns: s.bargeIns,
     turnEnds: s.turnEnds,
+    blipsDropped: s.blipsDropped,
     turnsSent: s.turnsSent,
     repliesReceived: s.repliesReceived,
     sendFailures: s.sendFailures,
@@ -387,6 +390,10 @@ export function useIrisVoiceLoop(opts: Options) {
   // iOS session keep-alive's release function (see startIosSessionKeepAlive):
   // set during the session's first reply, released after the mic stops.
   const keepAliveRef = useRef<(() => void) | null>(null);
+  // The mic is starting: listening begins with its first chunk rather than
+  // when startRecording resolves, which can be later (audio said in between
+  // was dropped).
+  const startingRef = useRef(false);
 
   const { startRecording, stopRecording } = useAudioRecorder();
 
@@ -806,6 +813,11 @@ export function useIrisVoiceLoop(opts: Options) {
       return;
     }
     if (!activeRef.current) return;
+    if (startingRef.current) {
+      startingRef.current = false;
+      breadcrumb('voice: listening from first chunk');
+      listen();
+    }
     const bytes = base64ToBytes(event.data);
     const rms = recordChunk(stats, bytes);
     if (stats.chunks === 1) {
@@ -832,6 +844,7 @@ export function useIrisVoiceLoop(opts: Options) {
     if (ev.type === 'speechStart') stats.speechStarts++;
     else if (ev.type === 'bargeIn') stats.bargeIns++;
     else if (ev.type === 'turnEnd') stats.turnEnds++;
+    else if (ev.type === 'turnDropped') stats.blipsDropped++;
     if (ev.type === 'speechStart') {
       setError(null);
       setReplyText(null);
@@ -841,10 +854,14 @@ export function useIrisVoiceLoop(opts: Options) {
       stopPlayback();
       setReplyText(null);
       setPhase('hearing');
+    } else if (ev.type === 'turnDropped') {
+      // A blip (tap, cough): not sent, so no wait while it's checked.
+      breadcrumb(`voice: blip dropped (${ev.speechMs} ms of speech)`);
+      listen();
     } else if (ev.type === 'turnEnd') {
       sendTurn(ev.chunks, ev.info);
     }
-  }, [micLevel, sendTurn, setPhase, stopPlayback]);
+  }, [listen, micLevel, sendTurn, setPhase, stopPlayback]);
 
   // Start the mic when voice mode turns on; stop everything when it turns off.
   useEffect(() => {
@@ -891,6 +908,7 @@ export function useIrisVoiceLoop(opts: Options) {
         }
         breadcrumb('voice: startRecording');
         stats.startRecording = 'pending';
+        startingRef.current = true;
         await startRecording({
           sampleRate: SAMPLE_RATE,
           channels: 1,
@@ -915,8 +933,13 @@ export function useIrisVoiceLoop(opts: Options) {
           stopRecording().catch(() => {});
           return;
         }
-        listen();
+        // Already listening if a chunk came first.
+        if (startingRef.current) {
+          startingRef.current = false;
+          listen();
+        }
       } catch (e) {
+        startingRef.current = false;
         if (stats.startRecording === 'pending') {
           stats.startRecording = 'failed';
           stats.startError = errorText(e);
@@ -956,6 +979,7 @@ export function useIrisVoiceLoop(opts: Options) {
       }
       cancelled = true;
       activeRef.current = false;
+      startingRef.current = false;
       turnGenRef.current++; // drop playback for any request still in flight
       detectorRef.current.setMode('paused');
       stopPlayback();

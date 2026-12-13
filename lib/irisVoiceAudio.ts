@@ -18,6 +18,11 @@ const END_SILENCE_MS = 1000;       // quiet this long ends the turn (Android; iO
 // shortTurnEndSilenceMs instead, so a hesitant opening isn't sent on its own.
 export const SHORT_TURN_SPEECH_MS = 1000;
 export const MAX_TURN_MS = 60_000;
+// A turn that ended in silence with less speech than this (chunks at or
+// above the threshold; the pre-roll doesn't count) is a blip — a tap, a
+// cough, a door — and is dropped instead of sent. One-word answers ("yes",
+// "no") are longer than this. Turns cut off at MAX_TURN_MS are always sent.
+export const MIN_TURN_SPEECH_MS = 250;
 const PREROLL_MS = 500;            // audio kept from just before speech / interrupt
 const TRAILING_SILENCE_KEPT_MS = 250; // of the end-of-turn silence, only this much is uploaded
 // Upper bounds of the mid-turn pause buckets (pauses the speaker carried on
@@ -105,6 +110,8 @@ export type DetectorEvent =
   | { type: 'speechStart' }
   | { type: 'bargeIn' }
   | { type: 'turnEnd'; chunks: Uint8Array[]; info: TurnInfo }
+  // Under MIN_TURN_SPEECH_MS of speech: not sent; still listening.
+  | { type: 'turnDropped'; speechMs: number }
   | null;
 
 // About one finished turn, for the voice_turn_timing event.
@@ -299,6 +306,11 @@ export class TurnDetector {
       this.silenceMs += ms;
     }
     const silenceEnds = this.silenceMs >= this.endSilenceMs();
+    if (silenceEnds && this.speechMs < MIN_TURN_SPEECH_MS) {
+      const speechMs = Math.round(this.speechMs);
+      this.setMode('listening');
+      return { type: 'turnDropped', speechMs };
+    }
     if (silenceEnds || this.turnMs >= MAX_TURN_MS) {
       const endedBy = silenceEnds ? 'silence' : 'maxLength';
       const silenceWaitMs = this.silenceMs;
