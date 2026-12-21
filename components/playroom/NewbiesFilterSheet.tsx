@@ -69,8 +69,10 @@ function Chip({ label, active, onPress }: { label: string; active: boolean; onPr
   );
 }
 
-export default function NewbiesFilterSheet({ visible, sections, value, onChange, onClose }: {
+export default function NewbiesFilterSheet({ visible, sections, value, onChange, onClose, title = 'Filter Newbies' }: {
   visible: boolean;
+  // Sheet heading; Between the Sheets passes "Filter Iris's Shelf".
+  title?: string;
   sections: Section[];
   value: NewbiesFilters;
   onChange: (f: NewbiesFilters) => void;
@@ -102,7 +104,7 @@ export default function NewbiesFilterSheet({ visible, sections, value, onChange,
       <Pressable style={styles.overlay} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close filters" />
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.sm }]}>
         <View style={styles.handle} />
-        <Text style={styles.title}>Filter Newbies</Text>
+        <Text style={styles.title}>{title}</Text>
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
           <Text style={styles.groupLabel}>Genre</Text>
           <View style={styles.chips}>
