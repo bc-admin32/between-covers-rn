@@ -77,6 +77,14 @@ export function orderRepChips(counts: Record<string, number>, selected: string[]
   return [...featured, ...rest, ...extraSelected];
 }
 
+// Every group the app knows, for showing the chips before any results are in
+// (Discover doesn't load books until a filter is picked). Featured first.
+export function repDefaultCounts(): Record<string, number> {
+  const keys = [...REP_FEATURED, ...Object.keys(REP_LABELS).filter((k) => !(REP_FEATURED as readonly string[]).includes(k))];
+  // Descending fake counts keep this order in orderRepChips.
+  return Object.fromEntries(keys.map((k, i) => [k, keys.length - i]));
+}
+
 export function bookMatchesRep(book: { repGroups?: string[] }, selected: string[]): boolean {
   return !selected.length || (book.repGroups ?? []).some((g) => selected.includes(g));
 }

@@ -15,6 +15,7 @@ import { PRIMARY_SUBGENRES, TROPES } from '../../../../lib/tagTaxonomy';
 import BookCardMeta from '../../../../components/cozy/BookCardMeta';
 import { BookCardData } from '../../../../components/cozy/BookCard';
 import RepresentationChips from '../../../../components/RepresentationChips';
+import { repDefaultCounts } from '../../../../lib/representation';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 
 type DiscoverItem = {
@@ -136,6 +137,15 @@ export default function LibraryDiscoverScreen() {
 
   useEffect(() => {
     if (mode !== 'filter') return;
+    // Nothing picked yet: show the filters only. No request until a filter is
+    // chosen (an empty filter returned the whole catalog, ~3 MB).
+    if (!filterQueryString) {
+      setFilterBooks([]);
+      setFilterRepFacets({});
+      setFilterBoundaries([]);
+      setIsFiltering(false);
+      return;
+    }
     let cancelled = false;
     setIsFiltering(true);
     setAdded({});
@@ -345,7 +355,7 @@ export default function LibraryDiscoverScreen() {
 
         {/* REPRESENTATION — leads + confirmed authors; only groups with books */}
         <RepresentationChips
-          counts={filterRepFacets}
+          counts={Object.keys(filterRepFacets).length ? filterRepFacets : repDefaultCounts()}
           selected={filterReps}
           onToggle={toggleFilterRep}
           labelStyle={styles.filterLabel}
@@ -386,7 +396,9 @@ export default function LibraryDiscoverScreen() {
     if (mode === 'filter') {
       return (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>No matches. Try broadening your filters.</Text>
+          <Text style={styles.emptyText}>
+            {hasActiveFilters ? 'No matches. Try broadening your filters.' : 'Pick a filter above to see books.'}
+          </Text>
         </View>
       );
     }
