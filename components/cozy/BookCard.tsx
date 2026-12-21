@@ -16,6 +16,9 @@ export type BookCardData = {
   tropes?: string[];
   primarySubgenre?: string | null;
   triggers?: string[];
+  // Representation groups (leads + confirmed author), from catalogFilter /
+  // newReleasesGet. Used by the Representation filter (lib/representation).
+  repGroups?: string[];
   // Optional badge row under the cover (Between the Sheets). Screens that
   // don't pass it render exactly as before.
   badges?: BookCardBadge[];

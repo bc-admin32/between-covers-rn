@@ -5,24 +5,28 @@ import type { BookCardData } from '../cozy/BookCard';
 import { prettifyEnum, tropeLabel } from '../../lib/tagTaxonomy';
 import { PR } from '../../lib/playroomPage';
 import { spacing } from '../../lib/theme';
+import { bookMatchesRep, countRepGroups } from '../../lib/representation';
+import RepresentationChips from '../RepresentationChips';
 
 // Filters this month's Newbies in the app (no extra request): genre group,
 // spice 0–5 and tropes. Within a group any choice matches; across groups a
 // book has to match all three. Options come from the books on screen, so
 // only choices that have books show. /cozy/new-releases has no trigger data,
-// so comfort boundaries aren't applied here.
+// so comfort boundaries aren't applied here. Representation (rep) uses each
+// book's repGroups; the section stays hidden until the feed sends them.
 
-export type NewbiesFilters = { genres: string[]; spice: number[]; tropes: string[] };
-export const EMPTY_FILTERS: NewbiesFilters = { genres: [], spice: [], tropes: [] };
+export type NewbiesFilters = { genres: string[]; spice: number[]; tropes: string[]; rep: string[] };
+export const EMPTY_FILTERS: NewbiesFilters = { genres: [], spice: [], tropes: [], rep: [] };
 
 export function filterCount(f: NewbiesFilters): number {
-  return f.genres.length + f.spice.length + f.tropes.length;
+  return f.genres.length + f.spice.length + f.tropes.length + (f.rep?.length ?? 0);
 }
 
 // Spice and tropes; genre is applied per group by the screen.
 export function matchesFilters(b: BookCardData, f: NewbiesFilters): boolean {
   if (f.spice.length && !f.spice.includes(typeof b.spice === 'number' ? b.spice : -1)) return false;
   if (f.tropes.length && !(b.tropes ?? []).some((t) => f.tropes.includes(t))) return false;
+  if (!bookMatchesRep(b, f.rep ?? [])) return false;
   return true;
 }
 
@@ -42,6 +46,7 @@ export function pruneFilters(f: NewbiesFilters, sections: Section[]): NewbiesFil
     genres: f.genres.filter((g) => sections.some((s) => s.genre === g)),
     spice: f.spice.filter((n) => books.some((b) => b.spice === n)),
     tropes: f.tropes.filter((t) => books.some((b) => (b.tropes ?? []).includes(t))),
+    rep: (f.rep ?? []).filter((g) => books.some((b) => (b.repGroups ?? []).includes(g))),
   };
 }
 
@@ -89,6 +94,7 @@ export default function NewbiesFilterSheet({ visible, sections, value, onChange,
     return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t]) => t);
   }, [books]);
   const shownTropes = allTropes ? tropes : tropes.slice(0, TOP_TROPES);
+  const repCounts = useMemo(() => countRepGroups(books), [books]);
   const resultCount = filterSections(sections, draft).reduce((n, s) => n + s.books.length, 0);
 
   return (
@@ -146,6 +152,21 @@ export default function NewbiesFilterSheet({ visible, sections, value, onChange,
               )}
             </>
           )}
+
+          {/* Representation: leads + confirmed authors. Hidden when no book has groups. */}
+          <RepresentationChips
+            counts={repCounts}
+            selected={draft.rep ?? []}
+            onToggle={(g) => setDraft((d) => ({ ...d, rep: toggle(d.rep ?? [], g) }))}
+            labelStyle={styles.groupLabel}
+            rowStyle={styles.chips}
+            chipStyle={styles.chip}
+            chipActiveStyle={styles.chipActive}
+            textStyle={styles.chipText}
+            textActiveStyle={styles.chipTextActive}
+            moreStyle={styles.moreLink}
+            moreTextStyle={styles.moreLinkText}
+          />
         </ScrollView>
 
         <View style={styles.footer}>
