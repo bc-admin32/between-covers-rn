@@ -20,6 +20,9 @@ import BookCard, { BookCardData, type BookCardBadge } from '../../../../componen
 import type { LibraryStatus } from '../../../../lib/libraryStatus';
 import BookOfMonthCard, { type BookOfMonth } from '../../../../components/cozy/BookOfMonthCard';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
+import NewbiesFilterSheet, {
+  EMPTY_FILTERS, filterCount, filterSections, pruneFilters, type NewbiesFilters,
+} from '../../../../components/playroom/NewbiesFilterSheet';
 
 type BookItem = {
   workId: string;
@@ -36,6 +39,8 @@ type BookItem = {
   // defensively: absent until the backend ships them, and then no badges.
   matchesTropes?: boolean;
   boundaryHits?: string[];
+  // Representation groups, once cozyHome sends them (lib/representation).
+  repGroups?: string[];
 };
 
 // Badges under the cover, in this order: library status (from GET /library),
@@ -79,6 +84,7 @@ function toCard(book: BookItem, withBadges = false, libraryStatus?: LibraryStatu
     spiceLevel: book.spiceLevel,
     tropes: book.tropes,
     triggers: book.triggers,
+    repGroups: book.repGroups,
     badges: withBadges ? bookBadges(book, libraryStatus) : undefined,
   };
 }
@@ -177,6 +183,27 @@ export default function CozyBooksScreen() {
     return [...grouped].sort((a, b) => list.indexOf(a.books[0]) - list.indexOf(b.books[0]));
   }, [books, bookOfMonth, isBetweenTheSheets]);
 
+  // Between the Sheets: the funnel filters Iris's Shelf on this page only (in
+  // the app, no request), with the same sheet as Newbies. The personal pick
+  // and Keep Me Guessing aren't filtered.
+  const [filters, setFilters] = useState<NewbiesFilters>(EMPTY_FILTERS);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const sheetSections = useMemo(
+    () => sections.map((s) => ({ genre: s.label, books: s.books.map((b) => toCard(b)) })),
+    [sections],
+  );
+  useEffect(() => { setFilters((f) => pruneFilters(f, sheetSections)); }, [sheetSections]);
+  const filtering = isBetweenTheSheets && filterCount(filters) > 0;
+  const shownSections = useMemo(() => {
+    if (!filtering) return sections;
+    const keep = new Set(filterSections(sheetSections, filters).flatMap((s) => s.books.map((b) => b.bookId)));
+    return sections
+      .map((s) => ({ ...s, books: s.books.filter((b) => keep.has(b.workId)) }))
+      .filter((s) => s.books.length > 0);
+  }, [filtering, sections, sheetSections, filters]);
+  const shelfTotal = sections.reduce((n, s) => n + s.books.length, 0);
+  const shelfShown = shownSections.reduce((n, s) => n + s.books.length, 0);
+
   const countRow = (
     <View style={styles.countRow}>
       <View style={styles.countLine} />
@@ -257,8 +284,8 @@ export default function CozyBooksScreen() {
               irisFrom="cozy/books"
               style={{ marginHorizontal: -spacing.md }}
               right={
-                <TouchableOpacity style={roomHeaderButton} onPress={() => router.push('/(tabs)/cozy/catalog' as any)} accessibilityLabel="Filter the catalog">
-                  <Funnel size={20} color={CHAMPAGNE} weight="bold" />
+                <TouchableOpacity style={roomHeaderButton} onPress={() => setFilterOpen(true)} accessibilityLabel="Filter Iris's Shelf">
+                  <Funnel size={20} color={CHAMPAGNE} weight={filtering ? 'fill' : 'bold'} />
                 </TouchableOpacity>
               }
             />
@@ -292,7 +319,17 @@ export default function CozyBooksScreen() {
             {isBetweenTheSheets && sections.length > 0 && (
               <Text style={[styles.playroomHeading, prStyles.heading]}>Iris's Shelf</Text>
             )}
-            {sections.map((section) => (
+            {filtering && (
+              <View style={styles.filterBar}>
+                <Text style={[styles.filterBarText, prStyles.body]}>
+                  {shelfShown === 0 ? "No books on Iris's Shelf match these filters." : `Showing ${shelfShown} of ${shelfTotal}`}
+                </Text>
+                <TouchableOpacity onPress={() => setFilters(EMPTY_FILTERS)} accessibilityRole="button">
+                  <Text style={[styles.filterBarText, prStyles.eyebrow, styles.filterBarClear]}>Clear filters</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+            {shownSections.map((section) => (
               <View key={section.key} style={styles.section}>
                 <View style={styles.sectionHeader}>
                   <Text style={[styles.sectionTitle, playroom && prStyles.eyebrow]}>{section.label}</Text>
@@ -331,6 +368,17 @@ export default function CozyBooksScreen() {
         )}
         <View style={{ height: spacing.xl }} />
       </ScrollView>
+
+      {isBetweenTheSheets && (
+        <NewbiesFilterSheet
+          visible={filterOpen}
+          sections={sheetSections}
+          value={filters}
+          onChange={setFilters}
+          onClose={() => setFilterOpen(false)}
+          title="Filter Iris's Shelf"
+        />
+      )}
     </View>
   );
 }
@@ -365,6 +413,10 @@ const styles = StyleSheet.create({
   playroomHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6, paddingHorizontal: spacing.xs },
   playroomBlurb: { fontSize: 14, fontStyle: 'italic', color: '#6A5969', lineHeight: 20, marginBottom: 12, paddingHorizontal: spacing.xs },
   viewAll: { fontSize: 12, fontWeight: '700', color: '#B83255' },
+  // Same as Newbies: "Showing X of Y · Clear filters" above the shelf.
+  filterBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
+  filterBarText: { fontSize: 12, flexShrink: 1 },
+  filterBarClear: { fontWeight: '700' },
   emptyState: { alignItems: 'center', paddingTop: 64, gap: spacing.sm },
   emptyEmoji: { fontSize: 32 },
   emptyTitle: { fontSize: 20, fontWeight: '600', fontStyle: 'italic', color: '#0F2A48' },

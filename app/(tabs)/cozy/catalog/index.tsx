@@ -10,6 +10,7 @@ import { apiGet } from '../../../../lib/api';
 import { spacing, colors } from '../../../../lib/theme';
 import { PRIMARY_SUBGENRES, TROPES } from '../../../../lib/tagTaxonomy';
 import BookCard, { BookCardData } from '../../../../components/cozy/BookCard';
+import RepresentationChips from '../../../../components/RepresentationChips';
 
 // Entered via the filter (funnel) button in the Cozy Books ("On Iris's Shelf")
 // header — see app/(tabs)/cozy/books/index.tsx.
@@ -24,6 +25,8 @@ type FilterResponse = {
   count: number;
   appliedFilters?: unknown;
   boundariesApplied: string[];
+  // Books per representation group, with every other filter applied.
+  repFacets?: Record<string, number>;
   books: BookCardData[];
 };
 
@@ -35,6 +38,7 @@ export default function CatalogFilterScreen() {
   const [genres, setGenres] = useState<string[]>([]);
   const [tropes, setTropes] = useState<string[]>([]);
   const [tropeMode, setTropeMode] = useState<TropeMode>('any');
+  const [reps, setReps] = useState<string[]>([]);
 
   const [data, setData] = useState<FilterResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -49,8 +53,9 @@ export default function CatalogFilterScreen() {
       parts.push(`tropes=${tropes.join(',')}`);
       parts.push(`tropeMode=${tropeMode}`); // only meaningful alongside tropes
     }
+    if (reps.length) parts.push(`rep=${reps.join(',')}`);
     return parts.length ? `?${parts.join('&')}` : '';
-  }, [genres, spices, tropes, tropeMode]);
+  }, [genres, spices, tropes, tropeMode, reps]);
 
   // Re-fetch whenever filters change, debounced so rapid tap-toggling doesn't
   // fire a request per tap. Empty filters load the full catalog.
@@ -78,9 +83,10 @@ export default function CatalogFilterScreen() {
   const toggleSpice = toggle(setSpices);
   const toggleGenre = toggle(setGenres);
   const toggleTrope = toggle(setTropes);
+  const toggleRep = toggle(setReps);
 
-  const hasFilters = spices.length > 0 || genres.length > 0 || tropes.length > 0;
-  const clearAll = () => { setSpices([]); setGenres([]); setTropes([]); setTropeMode('any'); };
+  const hasFilters = spices.length > 0 || genres.length > 0 || tropes.length > 0 || reps.length > 0;
+  const clearAll = () => { setSpices([]); setGenres([]); setTropes([]); setTropeMode('any'); setReps([]); };
 
   const books = data?.books ?? [];
   const boundaries = data?.boundariesApplied ?? [];
@@ -178,6 +184,21 @@ export default function CatalogFilterScreen() {
           );
         })}
       </View>
+
+      {/* REPRESENTATION — leads + confirmed authors; only groups with books */}
+      <RepresentationChips
+        counts={data?.repFacets ?? {}}
+        selected={reps}
+        onToggle={toggleRep}
+        labelStyle={styles.filterLabel}
+        rowStyle={styles.chipRow}
+        chipStyle={styles.tropePill}
+        chipActiveStyle={styles.tropePillActive}
+        textStyle={styles.tropePillText}
+        textActiveStyle={styles.tropePillTextActive}
+        moreStyle={styles.repMore}
+        moreTextStyle={styles.repMoreText}
+      />
 
       {/* RESULTS */}
       <View style={styles.countRow}>
@@ -282,6 +303,9 @@ const styles = StyleSheet.create({
   tropePill: { backgroundColor: 'rgba(15,42,72,0.06)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
   tropePillActive: { backgroundColor: '#0F2A48' },
   tropePillText: { fontSize: 10, fontWeight: '700', color: '#6A5969', textTransform: 'uppercase', letterSpacing: 0.5 },
+  // Representation "Show more" sits under chipRow (which has a bottom margin).
+  repMore: { alignSelf: 'flex-start', marginTop: -spacing.md, marginBottom: spacing.lg, paddingHorizontal: spacing.xs },
+  repMoreText: { fontSize: 12, fontWeight: '700', color: '#6A5969' },
   tropePillTextActive: { color: '#fff' },
   // Match any/all — deliberately minor
   modeToggle: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, borderColor: '#D7E2E9', overflow: 'hidden', marginBottom: 12 },

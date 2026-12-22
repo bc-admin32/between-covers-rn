@@ -14,6 +14,8 @@ import { spacing, radius, colors } from '../../../../lib/theme';
 import { PRIMARY_SUBGENRES, TROPES } from '../../../../lib/tagTaxonomy';
 import BookCardMeta from '../../../../components/cozy/BookCardMeta';
 import { BookCardData } from '../../../../components/cozy/BookCard';
+import RepresentationChips from '../../../../components/RepresentationChips';
+import { repDefaultCounts } from '../../../../lib/representation';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
 
 type DiscoverItem = {
@@ -49,6 +51,8 @@ type FilterResponse = {
   count: number;
   appliedFilters?: unknown;
   boundariesApplied: string[];
+  // Books per representation group, with every other filter applied.
+  repFacets?: Record<string, number>;
   books: BookCardData[];
 };
 
@@ -81,6 +85,8 @@ export default function LibraryDiscoverScreen() {
   const [filterTropes, setFilterTropes] = useState<string[]>([]);
   const [filterTropeMode, setFilterTropeMode] = useState<TropeMode>('any');
   const [filterBooks, setFilterBooks] = useState<BookCardData[]>([]);
+  const [filterReps, setFilterReps] = useState<string[]>([]);
+  const [filterRepFacets, setFilterRepFacets] = useState<Record<string, number>>({});
   const [filterBoundaries, setFilterBoundaries] = useState<string[]>([]);
   const [isFiltering, setIsFiltering] = useState(false);
 
@@ -125,11 +131,21 @@ export default function LibraryDiscoverScreen() {
       parts.push(`tropes=${filterTropes.join(',')}`);
       parts.push(`tropeMode=${filterTropeMode}`);
     }
+    if (filterReps.length) parts.push(`rep=${filterReps.join(',')}`);
     return parts.length ? `?${parts.join('&')}` : '';
-  }, [filterGenres, filterSpices, filterTropes, filterTropeMode]);
+  }, [filterGenres, filterSpices, filterTropes, filterTropeMode, filterReps]);
 
   useEffect(() => {
     if (mode !== 'filter') return;
+    // Nothing picked yet: show the filters only. No request until a filter is
+    // chosen (an empty filter returned the whole catalog, ~3 MB).
+    if (!filterQueryString) {
+      setFilterBooks([]);
+      setFilterRepFacets({});
+      setFilterBoundaries([]);
+      setIsFiltering(false);
+      return;
+    }
     let cancelled = false;
     setIsFiltering(true);
     setAdded({});
@@ -138,10 +154,12 @@ export default function LibraryDiscoverScreen() {
         const res = await apiGet<FilterResponse>(`/catalog/filter${filterQueryString}`);
         if (cancelled) return;
         setFilterBooks(res?.books ?? []);
+        setFilterRepFacets(res?.repFacets ?? {});
         setFilterBoundaries(res?.boundariesApplied ?? []);
       } catch {
         if (!cancelled) {
           setFilterBooks([]);
+          setFilterRepFacets({});
           setFilterBoundaries([]);
         }
       } finally {
@@ -157,13 +175,15 @@ export default function LibraryDiscoverScreen() {
   const toggleFilterSpice = toggle(setFilterSpices);
   const toggleFilterGenre = toggle(setFilterGenres);
   const toggleFilterTrope = toggle(setFilterTropes);
+  const toggleFilterRep = toggle(setFilterReps);
 
-  const hasActiveFilters = filterSpices.length > 0 || filterGenres.length > 0 || filterTropes.length > 0;
+  const hasActiveFilters = filterSpices.length > 0 || filterGenres.length > 0 || filterTropes.length > 0 || filterReps.length > 0;
   const clearFilters = () => {
     setFilterSpices([]);
     setFilterGenres([]);
     setFilterTropes([]);
     setFilterTropeMode('any');
+    setFilterReps([]);
   };
 
   // Normalize catalog-filter results (bookId/author) into the same item shape
@@ -333,6 +353,21 @@ export default function LibraryDiscoverScreen() {
           })}
         </View>
 
+        {/* REPRESENTATION — leads + confirmed authors; only groups with books */}
+        <RepresentationChips
+          counts={Object.keys(filterRepFacets).length ? filterRepFacets : repDefaultCounts()}
+          selected={filterReps}
+          onToggle={toggleFilterRep}
+          labelStyle={styles.filterLabel}
+          rowStyle={styles.chipRow}
+          chipStyle={styles.tropePill}
+          chipActiveStyle={styles.tropePillActive}
+          textStyle={styles.tropePillText}
+          textActiveStyle={styles.tropePillTextActive}
+          moreStyle={styles.repMore}
+          moreTextStyle={styles.repMoreText}
+        />
+
         {filterBoundaries.length > 0 && (
           <Text style={styles.boundaryNote}>
             Some books are hidden by your comfort settings.
@@ -361,7 +396,9 @@ export default function LibraryDiscoverScreen() {
     if (mode === 'filter') {
       return (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyText}>No matches. Try broadening your filters.</Text>
+          <Text style={styles.emptyText}>
+            {hasActiveFilters ? 'No matches. Try broadening your filters.' : 'Pick a filter above to see books.'}
+          </Text>
         </View>
       );
     }
@@ -587,6 +624,9 @@ const styles = StyleSheet.create({
   tropePill: { backgroundColor: 'rgba(15,42,72,0.06)', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 6 },
   tropePillActive: { backgroundColor: '#0F2A48' },
   tropePillText: { fontSize: 10, fontWeight: '700', color: '#6A5969', textTransform: 'uppercase', letterSpacing: 0.5 },
+  // Representation "Show more" sits under chipRow (which has a bottom margin).
+  repMore: { alignSelf: 'flex-start', marginTop: -spacing.md, marginBottom: spacing.lg },
+  repMoreText: { fontSize: 12, fontWeight: '700', color: '#6A5969' },
   tropePillTextActive: { color: '#fff' },
   tropeModeToggle: { flexDirection: 'row', borderRadius: 20, borderWidth: 1, borderColor: '#D7E2E9', overflow: 'hidden', marginBottom: 12 },
   tropeModeSegment: { paddingHorizontal: 10, paddingVertical: 4, backgroundColor: '#fff' },
