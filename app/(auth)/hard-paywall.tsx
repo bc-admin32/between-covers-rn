@@ -30,9 +30,37 @@ import { track } from '../../lib/analytics';
 import { getFreshIdToken } from '../../lib/auth';
 import { signOut } from '../../lib/signout';
 import { guestEntryRoute } from '../../lib/guest';
+import { apiGet } from '../../lib/api';
 
 const TERMS_URL   = 'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/terms-of-use.html';
 const PRIVACY_URL = 'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/privacy-policy.html';
+
+// The first line of the trial-ended paywall depends on why access ended:
+//   trial   BC's 7-day trial (the usual case)
+//   promo   promo access ended and there was never a paid subscription
+//   free    /profile couldn't be loaded within PROFILE_WAIT_MS
+// 'loading' keeps the line blank (its space reserved) so no wrong text flashes.
+type EndedCopy = 'loading' | 'trial' | 'promo' | 'free';
+const PROFILE_WAIT_MS = 3000;
+
+const ENDED_COPY: Record<Exclude<EndedCopy, 'loading'>, string> = {
+  trial: 'Your 7-day trial has ended, but we hope you’ll stay! Let’s keep the connection going.',
+  promo: 'Your free access has ended. We loved having you. Choose a plan to keep reading with us.',
+  free: 'Your free access has ended.',
+};
+
+// /profile carries promoEndDate (ISO or null) and hasEverPaid for this.
+type PaywallProfile = {
+  promoEndDate?: string | null;
+  hasEverPaid?: boolean;
+};
+
+function endedCopyFor(p: PaywallProfile | null | undefined): Exclude<EndedCopy, 'loading'> {
+  const promoEnd = p?.promoEndDate ? new Date(p.promoEndDate).getTime() : NaN;
+  const promoEnded = Number.isFinite(promoEnd) && promoEnd <= Date.now();
+  // Only an explicit false counts as never paid; a missing field doesn't.
+  return promoEnded && p?.hasEverPaid === false ? 'promo' : 'trial';
+}
 
 export default function HardPaywallScreen() {
   const router = useRouter();
@@ -66,6 +94,28 @@ export default function HardPaywallScreen() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'annual' | 'monthly'>('annual');
   const finishingRef = useRef(false);
+  // Day-6 route: the trial is still running, so its own text is fixed.
+  const [endedCopy, setEndedCopy] = useState<EndedCopy>(isTrialDay6 ? 'trial' : 'loading');
+
+  // Why access ended, from /profile. Runs alongside everything else and never
+  // holds up the plans or buttons; the first answer (or the timeout) sticks.
+  useEffect(() => {
+    if (isTrialDay6) return;
+    let settled = false;
+    const settle = (copy: Exclude<EndedCopy, 'loading'>) => {
+      if (settled) return;
+      settled = true;
+      setEndedCopy(copy);
+    };
+    const timer = setTimeout(() => settle('free'), PROFILE_WAIT_MS);
+    apiGet<PaywallProfile>('/profile')
+      .then((p) => settle(endedCopyFor(p)))
+      .catch(() => settle('free'));
+    return () => {
+      settled = true;
+      clearTimeout(timer);
+    };
+  }, [isTrialDay6]);
 
   useEffect(() => {
     track('paywall_shown', { type: 'hard', source: isTrialDay6 ? 'trial_day6' : 'trial_end' });
@@ -307,9 +357,14 @@ export default function HardPaywallScreen() {
       <Text style={styles.headline}>Continue your experience.</Text>
 
       <Text style={styles.body}>
-        {isTrialDay6
-          ? 'Your 7-day trial is almost over, and we’d love for you to stay! Let’s keep the connection going.'
-          : 'Your 7-day trial has ended, but we hope you’ll stay! Let’s keep the connection going.'}
+        {isTrialDay6 ? (
+          'Your 7-day trial is almost over, and we’d love for you to stay! Let’s keep the connection going.'
+        ) : endedCopy === 'loading' ? (
+          // Invisible placeholder: holds the line's space until /profile answers.
+          <Text style={styles.bodyHidden}>{ENDED_COPY.trial}</Text>
+        ) : (
+          ENDED_COPY[endedCopy]
+        )}
         {'\n'}
         Stay connected to the stories, the space, and everything you've found here.
       </Text>
@@ -444,6 +499,9 @@ const styles = StyleSheet.create({
     color: '#FDFAF6',
     textAlign: 'center',
     marginBottom: 20,
+  },
+  bodyHidden: {
+    color: 'transparent',
   },
   body: {
     fontSize: 16,
