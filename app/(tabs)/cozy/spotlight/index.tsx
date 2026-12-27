@@ -25,8 +25,11 @@ import {
 
 // Beyond the Covers: the PlayRoom's Spotlight page (from its tile). In order:
 // this month's Author or Narrator Spotlight, the Indie & Newbie Authors (0–2),
-// and "Who Are We Sleeping On?", which is always shown. Empty sections are
-// hidden. Every author card is the same size. month=previous → last month.
+// and "Who Are We Sleeping On?", which is always shown. Every author card is
+// the same size. month=previous → last month.
+// An empty section shows a Coming Soon card, but only this month and only once
+// /cozy/home has answered (not from the cache, not after a failed load). Last
+// month's page hides empty sections.
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
 const CACHE_KEY = 'bc_cozy_cache_v2';
@@ -52,6 +55,8 @@ export default function SpotlightScreen() {
 
   const [sections, setSections] = useState<SpotlightSections | null>(null);
   const [loading, setLoading] = useState(true);
+  // True once /cozy/home answered for this page's month (not just the cache).
+  const [freshLoaded, setFreshLoaded] = useState(false);
   const [backgroundFailed, setBackgroundFailed] = useState(false);
 
   useEffect(() => {
@@ -69,7 +74,10 @@ export default function SpotlightScreen() {
         const response = await apiGet<{ active?: Month; previous?: Month }>('/cozy/home');
         setMonthThemes(response);
         const fresh = response?.[monthKey]?.sections;
-        if (fresh && !cancelled) setSections(fresh);
+        if (!cancelled) {
+          setSections(fresh ?? {});
+          setFreshLoaded(true);
+        }
       } catch {
         // Nothing to show but the suggestion card, which needs no data.
       } finally {
@@ -82,6 +90,7 @@ export default function SpotlightScreen() {
 
   const main = sections?.authorSpotlight ?? null;
   const indie = indieSpotlightsOf(sections);
+  const showComingSoon = monthKey === 'active' && freshLoaded;
   const cardWidth = Math.floor((width - SIDE * 2 - CARD_GAP) / 2);
 
   const openAuthor = (id: string) =>
@@ -120,6 +129,12 @@ export default function SpotlightScreen() {
           <ActivityIndicator color={CHAMPAGNE} style={styles.spinner} />
         ) : (
           <>
+            {!main && showComingSoon && (
+              <ComingSoon
+                title="Author & Narrator Spotlight"
+                text="Someone special is stepping out from behind the pages. Check back soon."
+              />
+            )}
             {main && (
               <View style={styles.section}>
                 <SectionTitle>{main.role === 'narrator' ? 'Narrator Spotlight' : 'Author Spotlight'}</SectionTitle>
@@ -129,6 +144,12 @@ export default function SpotlightScreen() {
               </View>
             )}
 
+            {indie.length === 0 && showComingSoon && (
+              <ComingSoon
+                title="Indie & Newbie Authors"
+                text="Fresh voices and hidden gems are on their way."
+              />
+            )}
             {indie.length > 0 && (
               <View style={styles.section}>
                 <SectionTitle>{'Indie & Newbie Authors'}</SectionTitle>
@@ -163,6 +184,22 @@ function SectionTitle({ children }: { children: string }) {
     <View style={styles.sectionHead}>
       <Text style={styles.sectionTitle} accessibilityRole="header">{children}</Text>
       <View style={styles.sectionLine} accessible={false} />
+    </View>
+  );
+}
+
+// An empty section this month: its heading, then a card (not tappable) with a
+// Coming Soon badge like the author labels. No photo or placeholder.
+function ComingSoon({ title, text }: { title: string; text: string }) {
+  return (
+    <View style={styles.section}>
+      <SectionTitle>{title}</SectionTitle>
+      <View style={styles.soonCard}>
+        <View style={styles.tag}>
+          <Text style={styles.tagText}>Coming Soon</Text>
+        </View>
+        <Text style={styles.soonText}>{text}</Text>
+      </View>
     </View>
   );
 }
@@ -224,6 +261,9 @@ const styles = StyleSheet.create({
   cardTags: { height: TAGS_HEIGHT, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', gap: 6, marginTop: 6 },
   tag: { borderWidth: 1, borderColor: ROSE_GOLD, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   tagText: { fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: ROSE_GOLD, fontFamily: FONT_BODY },
+
+  soonCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center', gap: spacing.sm },
+  soonText: { fontSize: 16, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_THEME, textAlign: 'center' },
 
   suggestCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
   suggestTitle: { fontSize: 24, lineHeight: 30, color: CHAMPAGNE, fontFamily: FONT_TILE, textAlign: 'center' },
