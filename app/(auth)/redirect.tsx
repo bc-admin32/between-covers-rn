@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { View, Text, ActivityIndicator, StyleSheet, TouchableOpacity } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Image } from 'expo-image';
 import * as SecureStore from 'expo-secure-store';
 import * as LocalAuthentication from 'expo-local-authentication';
 import { signOut } from '../../lib/signout';
-import { colors } from '../../lib/theme';
 import { track, setPendingSignup, sendQueuedAsGuest, markSignedIn } from '../../lib/analytics';
 import { normalizeRoute } from '../../lib/routes';
 import { getAttribution, clearAttribution } from '../../lib/attribution';
@@ -46,7 +46,13 @@ export default function RedirectScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [status, setStatus] = useState('Signing you in…');
+  // Sign-in steps go to the console only, never on screen.
+  const setStatus = (step: string) => console.log('[redirect]', step);
+
+  // The error code is for debugging: console only, never on screen.
+  useEffect(() => {
+    if (errorCode) console.warn('[redirect] error', errorCode);
+  }, [errorCode]);
 
   useEffect(() => {
     let resolveUnavailable = false;
@@ -310,9 +316,6 @@ export default function RedirectScreen() {
               ? 'Your sign-in is saved. Check your connection and retry; you won’t need to sign in again.'
             : 'Please try signing in again.'}
         </Text>
-        {!isDeactivated && !isResolveUnavailable && (
-          <Text style={styles.errorCode}>Error code: {errorCode}</Text>
-        )}
         <TouchableOpacity
           style={styles.retryButton}
           onPress={() => router.replace(isResolveUnavailable
@@ -329,24 +332,30 @@ export default function RedirectScreen() {
 
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color={colors.primary} />
-      <Text style={styles.signingIn}>{status}</Text>
+      {/* Same look as the launch screen (app/index.tsx), plus a small spinner. */}
+      <Image source={require('../../assets/splash.png')} style={styles.logo} contentFit="contain" />
+      <ActivityIndicator size="small" color={SPINNER_COLOR} style={styles.spinner} />
     </View>
   );
 }
 
+// Dark navy: stands out clearly on the launch pink.
+const SPINNER_COLOR = '#0F2A48';
+
 const styles = StyleSheet.create({
+  // Matches the launch screen (app/index.tsx).
   container: {
     flex: 1,
-    backgroundColor: '#F6E6EA',
+    backgroundColor: '#E7AEB7',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 16,
   },
-  signingIn: {
-    fontSize: 14,
-    color: '#6A5969',
-    fontWeight: '500',
+  logo: {
+    width: '80%',
+    height: '80%',
+  },
+  spinner: {
+    marginTop: -24,
   },
   errorContainer: {
     flex: 1,
@@ -366,12 +375,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#d1d5db',
     textAlign: 'center',
-  },
-  errorCode: {
-    fontSize: 12,
-    color: '#6b7280',
-    textAlign: 'center',
-    paddingHorizontal: 16,
   },
   retryButton: {
     marginTop: 24,
