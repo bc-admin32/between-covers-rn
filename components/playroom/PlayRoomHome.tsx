@@ -117,14 +117,15 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
 
   // A switched-on tile with nothing behind it is hidden. Pillow Talk is this
   // week's Lounge and Keep Me Guessing isn't monthly, so last month leaves
-  // them out.
+  // them out. Beyond the Covers always has its suggestion card, so it shows
+  // whenever it's switched on.
   const hasContent: Record<TileKey, boolean> = {
     betweenTheSheets:
       !!sections.bookOfMonth || (sections.books?.length ?? 0) > 0 || !!sections.spotlight?.book
       || (!isArchive && offShelfCount > 0),
     watchMe: (sections.visual ?? []).some((v) => v?.category?.toLowerCase() !== 'event'),
     aftercare: lifestyleCount(sections) > 0 || events.length > 0,
-    talkDirtyToMe: !!sections.authorSpotlight,
+    talkDirtyToMe: true,
     pillowTalk: !isArchive,
     newbies: true,
   };
@@ -141,7 +142,7 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
       case 'aftercare':
         router.push(`/(tabs)/cozy/items?month=${monthKey}` as any); return;
       case 'talkDirtyToMe':
-        router.push(`/(tabs)/cozy/author?weekId=${encodeURIComponent(month?.weekId ?? '')}&month=${monthKey}` as any); return;
+        router.push(`/(tabs)/cozy/spotlight?month=${monthKey}` as any); return;
       case 'pillowTalk':
         // from=playroom: Pillow Talk shows a back button to the PlayRoom.
         router.navigate('/(tabs)/lounge?from=playroom' as any); return;
@@ -280,7 +281,9 @@ export default function PlayRoomHome({ month, offShelfCount = 0, isArchive = fal
                     </Svg>
                     <View style={[styles.tileText, { left: photoWidth }]}>
                       <Text style={styles.tileTitle} numberOfLines={2}>{tileLabel}</Text>
-                      <Text style={styles.tileDescription} numberOfLines={1}>{t.description}</Text>
+                      {/* One line on every phone: shrinks a little only when it
+                          wouldn't fit (AUTHORS & NARRATORS on 360pt-wide phones). */}
+                      <Text style={styles.tileDescription} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{t.description}</Text>
                     </View>
                   </TouchableOpacity>
                 );

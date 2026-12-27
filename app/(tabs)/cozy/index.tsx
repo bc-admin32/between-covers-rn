@@ -90,6 +90,8 @@ type CozyData = {
     lifestyle?: VisualItem[];
     items?: VisualItem[];
     authorSpotlight?: AuthorSpotlight | null;
+    // Indie & Newbie Authors (0–2), shown on the PlayRoom's Spotlight page.
+    indieSpotlights?: unknown[] | null;
   };
 };
 

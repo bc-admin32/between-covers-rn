@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, Image,
 } from 'react-native';
-import { CaretLeft } from '../../components/icons';
+import { CaretLeft, Check } from '../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
@@ -62,7 +62,25 @@ function isValidUrl(v: string): boolean {
   } catch { return false; }
 }
 
+// Author/narrator link (optional): "instagram.com/name" becomes
+// "https://instagram.com/name". Empty stays empty.
+function withScheme(v: string): string {
+  const t = v.trim();
+  if (!t) return '';
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t.replace(/^\/+/, '')}`;
+}
+
+// A web link with a real-looking host (has a dot), e.g. not just "instagram".
+function isValidOptionalLink(v: string): boolean {
+  const t = withScheme(v);
+  if (!isValidUrl(t)) return false;
+  try { return new URL(t).hostname.includes('.'); } catch { return false; }
+}
+
 type FormType = 'recipe' | 'author';
+
+// "Is this author..." answers, sent as `labels` when any is checked.
+type SuggestLabel = 'indie' | 'newbie' | 'not_sure';
 
 // Guests are sent to sign-up before any authenticated call fires.
 export default function SubmissionForm() {
@@ -110,6 +128,8 @@ function SubmissionFormInner() {
   const [whyFeatured, setWhyFeatured] = useState('');
   const [authorLink, setAuthorLink] = useState('');
   const [favoriteBook, setFavoriteBook] = useState('');
+  const [labels, setLabels] = useState<SuggestLabel[]>([]);
+  const [isSelf, setIsSelf] = useState(false);
 
   // Submit state
   const [submitting, setSubmitting] = useState(false);
@@ -162,8 +182,8 @@ function SubmissionFormInner() {
       if (!authorName.trim()) e.authorName = 'Please add their name.';
       if (!whyFeatured.trim()) e.whyFeatured = 'Please share why we should feature them.';
       else if (whyFeatured.length > WHY_FEATURED_MAX) e.whyFeatured = `Please keep this under ${WHY_FEATURED_MAX} characters.`;
-      if (!authorLink.trim()) e.authorLink = 'Please add a link to their website or social.';
-      else if (!isValidUrl(authorLink)) e.authorLink = 'Please add a valid web link (starting with http or https).';
+      // Optional: only checked when something was typed.
+      if (authorLink.trim() && !isValidOptionalLink(authorLink)) e.authorLink = 'Please check the link, e.g. instagram.com/theirname.';
     }
     return e;
   }
@@ -196,9 +216,14 @@ function SubmissionFormInner() {
       featureType,
       name: authorName.trim(),
       whyFeatured: whyFeatured.trim(),
-      link: authorLink.trim(),
     };
     if (favoriteBook.trim()) p.favoriteBook = favoriteBook.trim();
+    // Link is optional: left out when empty; https:// added when missing.
+    if (authorLink.trim()) p.link = withScheme(authorLink);
+    // Optional answers: left out when unchecked. Labels only apply when an
+    // author (not only a narrator) is being suggested.
+    if (featureType && featureType !== 'narrator' && labels.length > 0) p.labels = labels;
+    if (featureType && isSelf) p.isSelf = true;
     return p;
   }
 
@@ -449,6 +474,8 @@ function SubmissionFormInner() {
               whyFeatured={whyFeatured} setWhyFeatured={setWhyFeatured}
               authorLink={authorLink} setAuthorLink={setAuthorLink}
               favoriteBook={favoriteBook} setFavoriteBook={setFavoriteBook}
+              labels={labels} setLabels={setLabels}
+              isSelf={isSelf} setIsSelf={setIsSelf}
               errors={errors}
             />
           )}
@@ -527,6 +554,39 @@ function RadioGroup<T extends string>({
             activeOpacity={0.7}
           >
             <View style={[styles.radioDot, active && styles.radioDotActive]} />
+            <Text style={[styles.radioLabel, active && styles.radioLabelActive]}>
+              {opt.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
+
+function CheckGroup<T extends string>({
+  values, options, onToggle,
+}: {
+  values: readonly T[];
+  options: { value: T; label: string }[];
+  onToggle: (v: T) => void;
+}) {
+  return (
+    <View style={styles.radioGroup}>
+      {options.map((opt) => {
+        const active = values.includes(opt.value);
+        return (
+          <TouchableOpacity
+            key={opt.value}
+            style={[styles.radioPill, active && styles.radioPillActive]}
+            onPress={() => onToggle(opt.value)}
+            activeOpacity={0.7}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: active }}
+          >
+            <View style={[styles.checkBox, active && styles.radioDotActive]}>
+              {active && <Check size={10} color="#fff" weight="bold" />}
+            </View>
             <Text style={[styles.radioLabel, active && styles.radioLabelActive]}>
               {opt.label}
             </Text>
@@ -777,10 +837,18 @@ type AuthorFieldsProps = {
   whyFeatured: string; setWhyFeatured: (v: string) => void;
   authorLink: string; setAuthorLink: (v: string) => void;
   favoriteBook: string; setFavoriteBook: (v: string) => void;
+  labels: SuggestLabel[]; setLabels: (v: SuggestLabel[]) => void;
+  isSelf: boolean; setIsSelf: (v: boolean) => void;
   errors: Record<string, string>;
 };
 
 function AuthorFields(p: AuthorFieldsProps) {
+  // "Not sure" and Indie / Newbie don't go together: picking one side clears the other.
+  const toggleLabel = (v: SuggestLabel) => {
+    if (p.labels.includes(v)) { p.setLabels(p.labels.filter((x) => x !== v)); return; }
+    p.setLabels(v === 'not_sure' ? ['not_sure'] : [...p.labels.filter((x) => x !== 'not_sure'), v]);
+  };
+  const suggestingAuthor = p.featureType === 'author' || p.featureType === 'both';
   return (
     <>
       <Field label="Are they an…" error={p.errors.featureType}>
@@ -823,11 +891,11 @@ function AuthorFields(p: AuthorFieldsProps) {
         />
       </Field>
 
-      <Field label="Link to their website or social media" error={p.errors.authorLink}>
+      <Field label="Link (optional)" helper="Their website or social media" error={p.errors.authorLink}>
         <TextInput
           value={p.authorLink}
           onChangeText={p.setAuthorLink}
-          placeholder="https://…"
+          placeholder="e.g. instagram.com/theirname"
           placeholderTextColor="#b5a99c"
           style={styles.input}
           autoCapitalize="none"
@@ -845,6 +913,30 @@ function AuthorFields(p: AuthorFieldsProps) {
           style={styles.input}
         />
       </Field>
+
+      {suggestingAuthor && (
+        <Field label="Is this author..." helper="Optional">
+          <CheckGroup
+            values={p.labels}
+            onToggle={toggleLabel}
+            options={[
+              { value: 'indie', label: 'Indie' },
+              { value: 'newbie', label: 'Newbie author (first book)' },
+              { value: 'not_sure', label: 'Not sure' },
+            ]}
+          />
+        </Field>
+      )}
+
+      {p.featureType && (
+        <View style={styles.field}>
+          <CheckGroup
+            values={p.isSelf ? ['self'] : []}
+            onToggle={() => p.setIsSelf(!p.isSelf)}
+            options={[{ value: 'self', label: 'This is me!' }]}
+          />
+        </View>
+      )}
     </>
   );
 }
@@ -932,6 +1024,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
   },
   radioDotActive: { borderColor: '#B83255', backgroundColor: '#B83255' },
+  checkBox: {
+    width: 14, height: 14, borderRadius: 3,
+    borderWidth: 1.5, borderColor: '#c4b6a0',
+    backgroundColor: 'transparent',
+    alignItems: 'center', justifyContent: 'center',
+  },
   radioLabel: { fontSize: 13, color: '#3d352e' },
   radioLabelActive: { color: '#B83255', fontFamily: 'Nunito_600SemiBold' },
 

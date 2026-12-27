@@ -20,9 +20,9 @@ export const TILE_IMAGE_BASE = 'https://cdn.betweencovers.app/playroom/tiles/';
 
 export const PLAYROOM_TILES: TileDef[] = [
   { key: 'betweenTheSheets', label: 'Between the Sheets', description: 'Themed Books',        file: 'between-the-sheets.jpg', placeholder: '#7A2240' },
+  { key: 'talkDirtyToMe',    label: 'Beyond the Covers',  description: 'Authors & Narrators', file: 'beyond-the-covers.jpg',  placeholder: '#5C1F33' },
   { key: 'watchMe',          label: 'Watch Me',           description: 'Movies & Series',     file: 'watch-me.jpg',           placeholder: '#3B2A4A' },
   { key: 'aftercare',        label: 'Self Care',          description: 'Recipes & Finds',     file: 'self-care.jpg',          placeholder: '#A0526B' },
-  { key: 'talkDirtyToMe',    label: 'Beyond the Cover',   description: 'Authors & Narrators', file: 'beyond-the-cover.jpg',   placeholder: '#5C1F33' },
   { key: 'pillowTalk',       label: 'Pillow Talk',        description: 'The Community',       file: 'pillow-talk.jpg',        placeholder: '#6B4A6E' },
   { key: 'newbies',          label: 'Newbies',            description: 'New Releases',        file: 'newbies.jpg',            placeholder: '#B83255' },
 ];
