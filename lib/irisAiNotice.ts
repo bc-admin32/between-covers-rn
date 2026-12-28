@@ -4,6 +4,9 @@
 // server or saved in the conversation.
 // No React Native imports, so this can be tested on its own.
 
+// Chat header, typed and voice.
+export const IRIS_HEADER_LINE = 'Your AI Reading Companion';
+// Under her picture on the voice screen.
 export const IRIS_AI_LINE = 'Iris is AI, not a person';
 export const IRIS_AI_REMINDER = 'Reminder: Iris is AI, not a person.';
 // Policy acceptance screen, next to (not part of) the age statement.

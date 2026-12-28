@@ -21,7 +21,7 @@ import { usePlayroom } from '../../../lib/playroomPage';
 import { addSessionBooks, normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
 import { VOICE_CAP_NOTICE, VOICE_INTERRUPTED_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
-import { IRIS_AI_LINE, IRIS_AI_REMINDER } from '../../../lib/irisAiNotice';
+import { IRIS_AI_REMINDER, IRIS_HEADER_LINE } from '../../../lib/irisAiNotice';
 import { useIrisAiReminder } from '../../../components/iris/useIrisAiReminder';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
@@ -357,7 +357,7 @@ export default function IrisChatScreen() {
         </View>
 
         <View style={styles.irisHeaderInfo}>
-          <Text style={styles.irisHeaderLabel}>{IRIS_AI_LINE}</Text>
+          <Text style={styles.irisHeaderLabel}>{IRIS_HEADER_LINE}</Text>
           <Text style={styles.irisHeaderName}>Iris</Text>
         </View>
 
