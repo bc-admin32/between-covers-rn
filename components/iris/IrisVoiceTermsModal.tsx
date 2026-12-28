@@ -66,7 +66,7 @@ export default function IrisVoiceTermsModal({ visible, onAccept, onCancel, onOpe
             <Text style={styles.footer}>
               By tapping Accept &amp; Continue, you agree to these terms, our{' '}
               <Text style={styles.link} onPress={() => onOpenDocument('terms-of-use')} suppressHighlighting>
-                Terms of Service
+                Terms of Use
               </Text>
               , and{' '}
               <Text style={styles.link} onPress={() => onOpenDocument('privacy-policy')} suppressHighlighting>

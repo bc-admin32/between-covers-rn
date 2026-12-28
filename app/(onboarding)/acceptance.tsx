@@ -16,14 +16,14 @@ import { spacing, radius, colors } from '../../lib/theme';
 
 
 const POLICIES: { label: string; doc: PolicyDoc; icon: string }[] = [
-  { label: 'Terms of Service', doc: 'terms-of-use', icon: '📄' },
+  { label: 'Terms of Use', doc: 'terms-of-use', icon: '📄' },
   { label: 'Privacy Policy', doc: 'privacy-policy', icon: '🔒' },
   { label: 'Community Guidelines', doc: 'community-guidelines', icon: '👥' },
   { label: 'Reporting & Enforcement', doc: 'reporting-enforcement', icon: '🛡️' },
 ];
 
-function CheckRow({ label, checked, disabled = false, onToggle }: {
-  label: string; checked: boolean; disabled?: boolean; onToggle: () => void;
+function CheckRow({ label, checked, disabled = false, disabledReason, onToggle }: {
+  label: string; checked: boolean; disabled?: boolean; disabledReason?: string; onToggle: () => void;
 }) {
   return (
     <TouchableOpacity
@@ -35,7 +35,8 @@ function CheckRow({ label, checked, disabled = false, onToggle }: {
       disabled={disabled}
       accessibilityRole="checkbox"
       accessibilityState={{ checked, disabled }}
-      accessibilityLabel={label}
+      // In the label, not a hint: screen readers let people turn hints off.
+      accessibilityLabel={disabled && disabledReason ? `${label}. ${disabledReason}` : label}
     >
       <View style={[styles.checkbox, checked && styles.checkboxChecked, disabled && styles.checkboxDisabled]}>
         {checked && <Text style={styles.checkmark}>✓</Text>}
@@ -152,11 +153,14 @@ export default function AcceptanceScreen() {
         <Text style={styles.title}>
           {isReaccept ? 'Our Policies Have Updated' : 'Before You Continue…'}
         </Text>
-        <Text style={styles.subtitle}>
+        <Text style={[styles.subtitle, !allDocsOpened && styles.subtitleWithMore]}>
           {isReaccept
             ? 'Please review and re-accept our updated policies to continue.'
             : 'Please review and accept our policies to proceed.'}
         </Text>
+        {!allDocsOpened && (
+          <Text style={styles.subtitle}>Open each one to unlock the checkbox.</Text>
+        )}
 
         <View style={styles.card}>
           {POLICIES.map((p, i) => {
@@ -190,6 +194,7 @@ export default function AcceptanceScreen() {
             label="I have read and accept all policies"
             checked={accepted}
             disabled={!canAccept}
+            disabledReason="Not available yet. Open all four policies first."
             onToggle={() => setAccepted((v) => !v)}
           />
           <CheckRow
@@ -258,6 +263,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     opacity: 0.8,
   },
+  subtitleWithMore: { marginBottom: spacing.xs },
   card: {
     width: '100%',
     backgroundColor: '#fff',

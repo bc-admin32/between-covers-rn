@@ -6,7 +6,7 @@ import { spacing } from '../../../../lib/theme';
 import { PF } from '../../../../lib/profileTheme';
 
 const LEGAL_LINKS = [
-  { label: 'Terms of Service',        doc: 'terms-of-use',           Icon: FileText },
+  { label: 'Terms of Use',            doc: 'terms-of-use',           Icon: FileText },
   { label: 'Privacy Policy',          doc: 'privacy-policy',         Icon: LockSimple },
   { label: 'Community Guidelines',    doc: 'community-guidelines',   Icon: UsersThree },
   { label: 'Reporting & Enforcement', doc: 'reporting-enforcement',  Icon: ShieldWarning },
