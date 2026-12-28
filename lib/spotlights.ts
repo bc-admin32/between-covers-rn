@@ -21,6 +21,8 @@ export type AuthorSpotlight = {
   bioShort: string | null;
   bio: string;
   sitWithMe: string | null;
+  // "A Little Something About {name}" (250 max).
+  funFact?: string | null;
   instagramUrl: string | null;
   tiktokUrl: string | null;
   threadsUrl?: string | null;
@@ -44,8 +46,9 @@ export type OwnBook = {
   title: string;
   coverUrl: string;
   link?: string | null;
-  releaseDate?: string | null; // YYYY-MM-DD
+  releaseDate?: string | null; // YYYY-MM-DD, or YYYY-MM for month and year only
   comingSoon?: boolean;
+  blurb?: string | null; // short description (400 max)
 };
 
 export type SpotlightSections = {
@@ -117,21 +120,30 @@ export function safeWebLink(v: unknown): string | null {
   } catch { return null; }
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
-// The badge on one of their own books, by the reader's local calendar day:
-// a future release date → "Coming Soon · Feb 14" (", 2028" when it's another
-// year); a date today or past → none; no date → "Coming Soon" if checked.
-export function ownBookBadge(book: OwnBook, now: Date = new Date()): string | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(book.releaseDate ?? '');
-  if (m) {
-    const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+// The release line on one of their own books, by the reader's local calendar
+// day (the same rule as the website):
+//   "YYYY-MM-DD" → "Coming April 14, 2027", until that day.
+//   "YYYY-MM"    → "Coming April 2027", until that month ends.
+//   no date      → "Coming Soon" when Coming Soon is checked.
+export function ownBookReleaseLine(book: OwnBook, now: Date = new Date()): string | null {
+  const m = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(book.releaseDate ?? '');
+  const soon = book.comingSoon === true ? 'Coming Soon' : null;
+  if (!m) return soon;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  if (mo < 0 || mo > 11) return soon;
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (m[3]) {
+    const d = Number(m[3]);
     const release = new Date(y, mo, d);
-    if (release.getFullYear() === y && release.getMonth() === mo && release.getDate() === d) {
-      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-      if (release <= today) return null;
-      return `Coming Soon · ${MONTHS[mo]} ${d}${y !== today.getFullYear() ? `, ${y}` : ''}`;
-    }
+    if (release.getMonth() !== mo || release.getDate() !== d) return soon;
+    return release > today ? `Coming ${MONTHS[mo]} ${d}, ${y}` : null;
   }
-  return book.comingSoon === true ? 'Coming Soon' : null;
+  // Month only: shown through the last day of that month.
+  return today < new Date(y, mo + 1, 1) ? `Coming ${MONTHS[mo]} ${y}` : null;
 }

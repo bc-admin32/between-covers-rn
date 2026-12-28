@@ -17,20 +17,23 @@ import {
 } from '../../../../lib/spotlights';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
 import FloatingBackButton from '../../../../components/FloatingBackButton';
+import SpotlightContent from '../../../../components/spotlight/SpotlightContent';
 import { tileLabel } from '../../../../components/playroom/tiles';
 import {
   PLAYROOM_BACKGROUND_URL, WINE, CHAMPAGNE, ROSE_GOLD, GOLD, TILE_FILL, CARD_BORDER,
   FONT_CAPS, FONT_TILE, FONT_BODY, FONT_THEME,
 } from '../../../../components/playroom/playroomStyle';
 
-// Beyond the Covers: the PlayRoom's Spotlight page (from its tile). In order:
-// this month's Author or Narrator Spotlight, the Indie & Newbie Authors (0–2),
-// and "Who Are We Sleeping On?", which is always shown. Every author card is
-// the same size. month=previous → last month.
-// When this month has no one at all, both sections show a Coming Soon card
-// (only once /cozy/home has answered: not from the cache, not after a failed
-// load). Once anyone is featured, only the sections with someone show. Last
-// month's page hides empty sections.
+// Beyond the Covers: the PlayRoom's Spotlight page (from its tile).
+// - Exactly one person featured (main plus Indie & Newbie): their full page
+//   is shown right here (SpotlightContent, the same as the author page).
+// - Two or more: cards only, in order: this month's Author or Narrator
+//   Spotlight, then the Indie & Newbie Authors (0–2). Every card is the same
+//   size; tapping one opens that person's page.
+// - No one this month: both sections show a Coming Soon card (only once
+//   /cozy/home has answered: not from the cache, not after a failed load).
+//   Last month's page just hides empty sections.
+// "Who Are We Sleeping On?" is always last. month=previous → last month.
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
 const CACHE_KEY = 'bc_cozy_cache_v2';
@@ -92,6 +95,10 @@ export default function SpotlightScreen() {
   const main = sections?.authorSpotlight ?? null;
   const indie = indieSpotlightsOf(sections);
   const showComingSoon = monthKey === 'active' && freshLoaded && !main && indie.length === 0;
+  // Exactly one person: their full page, no card and no extra tap.
+  const only = (main ? 1 : 0) + indie.length === 1
+    ? (main ? { spotlight: main, indie: false } : { spotlight: indie[0], indie: true })
+    : null;
   const cardWidth = Math.floor((width - SIDE * 2 - CARD_GAP) / 2);
 
   const openAuthor = (id: string) =>
@@ -128,6 +135,11 @@ export default function SpotlightScreen() {
 
         {loading && !sections ? (
           <ActivityIndicator color={CHAMPAGNE} style={styles.spinner} />
+        ) : only ? (
+          <>
+            <SpotlightContent spotlight={only.spotlight} indie={only.indie} playroom />
+            <SuggestCard onPress={openSuggest} />
+          </>
         ) : (
           <>
             {!main && showComingSoon && (
@@ -162,20 +174,27 @@ export default function SpotlightScreen() {
               </View>
             )}
 
-            <View style={styles.section}>
-              <View style={styles.suggestCard}>
-                <Text style={styles.suggestTitle}>Who Are We Sleeping On? 👀</Text>
-                <Text style={styles.suggestBody}>
-                  Know an author or narrator we should have on our radar? Whether they&apos;re an undiscovered gem, a fresh new voice, a personal favorite, or even YOU — put us on!
-                </Text>
-                <TouchableOpacity style={styles.suggestButton} activeOpacity={0.85} onPress={openSuggest} accessibilityRole="button">
-                  <Text style={styles.suggestButtonText}>Put Us On</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
+            <SuggestCard onPress={openSuggest} />
           </>
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+// "Who Are We Sleeping On?": always last on the page.
+function SuggestCard({ onPress }: { onPress: () => void }) {
+  return (
+    <View style={[styles.section, styles.suggestSection]}>
+      <View style={styles.suggestCard}>
+        <Text style={styles.suggestTitle}>Who Are We Sleeping On? 👀</Text>
+        <Text style={styles.suggestBody}>
+          Know an author or narrator we should have on our radar? Whether they&apos;re an undiscovered gem, a fresh new voice, a personal favorite, or even YOU — put us on!
+        </Text>
+        <TouchableOpacity style={styles.suggestButton} activeOpacity={0.85} onPress={onPress} accessibilityRole="button">
+          <Text style={styles.suggestButtonText}>Put Us On</Text>
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
@@ -266,6 +285,7 @@ const styles = StyleSheet.create({
   soonCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center', gap: spacing.sm },
   soonText: { fontSize: 16, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_THEME, textAlign: 'center' },
 
+  suggestSection: { marginTop: spacing.xl },
   suggestCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
   suggestTitle: { fontSize: 24, lineHeight: 30, color: CHAMPAGNE, fontFamily: FONT_TILE, textAlign: 'center' },
   suggestBody: { fontSize: 16, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_THEME, textAlign: 'center', marginTop: spacing.sm },
