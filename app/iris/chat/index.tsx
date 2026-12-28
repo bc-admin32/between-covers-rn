@@ -21,7 +21,9 @@ import { usePlayroom } from '../../../lib/playroomPage';
 import { addSessionBooks, normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
 import { VOICE_CAP_NOTICE, VOICE_INTERRUPTED_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
-import { IRIS_AI_REMINDER, IRIS_HEADER_LINE } from '../../../lib/irisAiNotice';
+import {
+  IRIS_AI_REMINDER, IRIS_HEADER_A11Y, IRIS_HEADER_AI_LINE, IRIS_HEADER_LABEL,
+} from '../../../lib/irisAiNotice';
 import { useIrisAiReminder } from '../../../components/iris/useIrisAiReminder';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
@@ -168,13 +170,13 @@ export default function IrisChatScreen() {
   const [voicePaused, setVoicePaused] = useState(false);
   useEffect(() => { setVoicePaused(false); }, [mode]);
 
-  // The "Iris is AI" reminder: first chat of the day, then every three hours.
+  // The "Iris is AI" reminder: every three hours while the chat stays open.
   // It joins the chat as a system line; in voice mode it also shows under Iris.
   const [voiceAiReminder, setVoiceAiReminder] = useState(0);
   useEffect(() => { setVoiceAiReminder(0); }, [mode]);
-  useIrisAiReminder((atStart) => {
+  useIrisAiReminder(() => {
     const line: Message = { id: `notice-${Date.now()}`, role: 'notice', text: IRIS_AI_REMINDER };
-    setMessages((prev) => (atStart ? [line, ...prev] : [...prev, line]));
+    setMessages((prev) => [...prev, line]);
     if (mode === 'voice') {
       setVoiceAiReminder((n) => n + 1); // the voice screen reads it out
       return;
@@ -356,9 +358,17 @@ export default function IrisChatScreen() {
           <Image source={{ uri: IRIS_AVATAR }} style={styles.irisHeaderAvatarImage} />
         </View>
 
-        <View style={styles.irisHeaderInfo}>
-          <Text style={styles.irisHeaderLabel}>{IRIS_HEADER_LINE}</Text>
-          <Text style={styles.irisHeaderName}>Iris</Text>
+        <View
+          style={styles.irisHeaderInfo}
+          accessible
+          accessibilityRole="header"
+          accessibilityLabel={IRIS_HEADER_A11Y}
+        >
+          {/* Her name and the label grow less with large phone text, so the AI
+              line has the room. */}
+          <Text style={styles.irisHeaderLabel} maxFontSizeMultiplier={1.2}>{IRIS_HEADER_LABEL}</Text>
+          <Text style={styles.irisHeaderName} maxFontSizeMultiplier={1.2}>Iris</Text>
+          <Text style={styles.irisHeaderAi} maxFontSizeMultiplier={2}>{IRIS_HEADER_AI_LINE}</Text>
         </View>
 
         <TouchableOpacity
@@ -556,14 +566,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg, paddingBottom: spacing.md,
     borderBottomWidth: 1, borderBottomColor: 'rgba(15,42,72,0.08)',
     backgroundColor: '#F7F5F3',
+    zIndex: 1, // in front of the voice screen's glow
   },
   backButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(15,42,72,0.06)', alignItems: 'center', justifyContent: 'center' },
   backArrow: { fontSize: 18, color: '#0F2A48', fontWeight: '600' },
   irisHeaderAvatar: { width: 38, height: 38, borderRadius: 19, padding: 2, backgroundColor: 'rgba(169,192,212,0.5)' },
   irisHeaderAvatarImage: { width: 34, height: 34, borderRadius: 17 },
   irisHeaderInfo: { flex: 1 },
-  irisHeaderLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#0F2A48' },
+  irisHeaderLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#A9C0D4' },
   irisHeaderName: { fontSize: 20, fontWeight: '600', color: '#0F2A48', fontStyle: 'italic' },
+  irisHeaderAi: { fontSize: 14, lineHeight: 18, fontWeight: '400', color: '#0F2A48' },
   modeToggle: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(15,42,72,0.06)', alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
   modeToggleVoice: { backgroundColor: '#B83255' },
   modeToggleLocked: { opacity: 0.4 },

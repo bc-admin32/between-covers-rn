@@ -2,13 +2,14 @@ import { useEffect, useRef } from 'react';
 import * as Haptics from 'expo-haptics';
 import {
   View, Text, Image, Pressable, Animated, Easing, StyleSheet, ScrollView, Linking, AccessibilityInfo,
+  useWindowDimensions,
 } from 'react-native';
 import { spacing } from '../../lib/theme';
 import { breadcrumb } from '../../lib/crashCapture';
 import type { VoiceErrorKind, VoicePhase } from './useIrisVoiceLoop';
 import IrisBookCard from './IrisBookCard';
 import type { IrisBook } from '../../lib/irisBooks';
-import { IRIS_AI_LINE, IRIS_AI_REMINDER } from '../../lib/irisAiNotice';
+import { IRIS_AI_REMINDER } from '../../lib/irisAiNotice';
 
 const CIRCLE = 168;
 const TRAY_HEIGHT = 84;
@@ -43,7 +44,7 @@ type Props = {
   // the background). Errors take priority.
   notice?: string | null;
   // 0 until the "Iris is AI" reminder comes due (every three hours), then one
-  // more each time. The line under Iris then reads as the reminder.
+  // more each time. Shown under Iris from then on.
   aiReminder: number;
 };
 
@@ -51,9 +52,13 @@ type Props = {
 // up, paused, failed), a soft steady ring while listening, a glow that
 // follows the user's voice once she hears them, a slow soft breathing glow
 // while thinking, and a glow that follows Iris's voice while she speaks. No
-// status words on screen; screen readers get labels instead. The line saying
-// Iris is AI is always there, in every state.
+// status words on screen; screen readers get labels instead. The chat
+// header above always says she's AI.
 export default function IrisVoiceView({ phase, level, micLevel, replyText, books, onOpenBook, error, onPressCircle, notice, aiReminder }: Props) {
+  // Small phone, or large phone text: less empty space, so her picture never
+  // covers the header above.
+  const { height, fontScale } = useWindowDimensions();
+  const compact = height / Math.max(fontScale, 1) < 640;
   const breath = useRef(new Animated.Value(0)).current;
   // A ring that pulses out once when the circle is tapped while she's
   // starting up or listening (the tap doesn't start anything: she listens
@@ -168,11 +173,9 @@ export default function IrisVoiceView({ phase, level, micLevel, replyText, books
           </Pressable>
         </View>
 
-        <Text style={[styles.aiLine, aiReminder > 0 && styles.aiLineReminder]}>
-          {aiReminder > 0 ? IRIS_AI_REMINDER : IRIS_AI_LINE}
-        </Text>
+        {aiReminder > 0 && <Text style={styles.aiReminder} maxFontSizeMultiplier={2}>{IRIS_AI_REMINDER}</Text>}
 
-        <View style={styles.below}>
+        <View style={[styles.below, compact && styles.belowCompact, aiReminder > 0 && styles.belowReminder]}>
           {error ? (
             <View style={styles.errorBox} accessibilityLiveRegion="polite">
               <Text style={styles.errorText}>{ERROR_TEXT[error]}</Text>
@@ -216,7 +219,8 @@ export default function IrisVoiceView({ phase, level, micLevel, replyText, books
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   container: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.lg },
-  stage: { width: CIRCLE * 1.6, height: CIRCLE * 1.6, alignItems: 'center', justifyContent: 'center' },
+  // The space around the circle shrinks when there's no room for it.
+  stage: { width: CIRCLE * 1.6, height: CIRCLE * 1.6, minHeight: CIRCLE + 16, flexShrink: 1, alignItems: 'center', justifyContent: 'center' },
   glow: {
     position: 'absolute',
     width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2,
@@ -243,13 +247,15 @@ const styles = StyleSheet.create({
     shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 4,
   },
   avatar: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2 },
-  aiLine: { textAlign: 'center', fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#0F2A48' },
-  aiLineReminder: {
-    fontWeight: '700', backgroundColor: '#CFDFEE', borderRadius: 12, overflow: 'hidden',
+  aiReminder: {
+    textAlign: 'center', fontSize: 14, lineHeight: 20, fontWeight: '700', color: '#0F2A48',
+    backgroundColor: '#CFDFEE', borderRadius: 12, overflow: 'hidden',
     paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
   },
-  // Shrinks on short screens so the line above never pushes into the books.
-  below: { minHeight: 120, maxHeight: 200, flexShrink: 1, width: '100%', marginTop: spacing.sm, alignItems: 'center' },
+  // Shrinks on short screens so the reminder never pushes into the books.
+  below: { minHeight: 120, maxHeight: 200, flexShrink: 1, width: '100%', marginTop: spacing.lg, alignItems: 'center' },
+  belowCompact: { minHeight: 48 },
+  belowReminder: { marginTop: spacing.sm },
   errorBox: { alignItems: 'center', gap: spacing.xs },
   errorText: { textAlign: 'center', fontSize: 13, color: '#B09A7E', fontStyle: 'italic' },
   // Same look as the chat's "Voice conversations return next week." line.
