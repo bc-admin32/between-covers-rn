@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { apiPost } from '../../lib/api';
 import { normalizeRoute } from '../../lib/routes';
+import { AGE_STATEMENT, recordSelfAttested } from '../../lib/ageCheck';
+import { isAgeConfirmed } from '../../lib/guest';
+import { AI_COMPANION_NOTE } from '../../lib/irisAiNotice';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -16,6 +19,29 @@ const POLICIES = [
   { label: 'Reporting & Enforcement', doc: 'reporting-enforcement', icon: '🛡️' },
 ];
 
+function CheckRow({ label, checked, disabled = false, onToggle }: {
+  label: string; checked: boolean; disabled?: boolean; onToggle: () => void;
+}) {
+  return (
+    <TouchableOpacity
+      style={styles.checkboxRow}
+      onPress={() => {
+        Haptics.selectionAsync();
+        onToggle();
+      }}
+      disabled={disabled}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked, disabled }}
+      accessibilityLabel={label}
+    >
+      <View style={[styles.checkbox, checked && styles.checkboxChecked, disabled && styles.checkboxDisabled]}>
+        {checked && <Text style={styles.checkmark}>✓</Text>}
+      </View>
+      <Text style={[styles.checkboxLabel, disabled && styles.checkboxLabelDisabled]}>{label}</Text>
+    </TouchableOpacity>
+  );
+}
+
 export default function AcceptanceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -26,15 +52,24 @@ export default function AcceptanceScreen() {
 
   const [openedDocs, setOpenedDocs] = useState<Set<string>>(new Set());
   const [accepted, setAccepted] = useState(false);
+  // Never pre-checked: each reader confirms their own age.
+  const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const allDocsOpened = POLICIES.every((p) => openedDocs.has(p.doc));
   const canAccept = allDocsOpened;
-  const canContinue = allDocsOpened && accepted;
+  const canContinue = allDocsOpened && accepted && ageConfirmed;
+
+  // Keep the answer on this install too, so the 18+ question isn't asked again.
+  const rememberAge = async () => {
+    if (!(await isAgeConfirmed())) await recordSelfAttested('adult').catch(() => {});
+  };
 
   const handleContinue = async () => {
     if (!canContinue || submitting) return;
     setSubmitting(true);
+    setError(null);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
 
     try {
@@ -43,7 +78,10 @@ export default function AcceptanceScreen() {
           step: 'L2Acc',
           mode: 'reaccept',
           appVersion: Constants.expoConfig?.version ?? 'unknown',
+          ageConfirmed: true,
+          ageStatement: AGE_STATEMENT,
         });
+        await rememberAge();
         if (res?.nextRoute?.startsWith('/')) {
           router.replace(normalizeRoute(res.nextRoute) as any);
         } else {
@@ -55,16 +93,20 @@ export default function AcceptanceScreen() {
       const res = await apiPost('/onboarding/submit', {
         step: 'L2Acc',
         appVersion: Constants.expoConfig?.version ?? 'unknown',
+        ageConfirmed: true,
+        ageStatement: AGE_STATEMENT,
       });
       // Acceptance is the second step (after Welcome). onboarding_completed
       // fires from the name + genres form, the final step.
       if (res?.nextRoute) {
+        await rememberAge();
         router.replace(normalizeRoute(res.nextRoute) as any);
         return;
       }
     } catch (err) {
       console.error('submit failed:', err);
     }
+    setError("We couldn't save your answers just now. Please try again.");
     setSubmitting(false);
   };
 
@@ -108,22 +150,21 @@ export default function AcceptanceScreen() {
 
           <View style={styles.divider} />
 
-          <TouchableOpacity
-            style={styles.checkboxRow}
-            onPress={() => {
-              if (!canAccept) return;
-              Haptics.selectionAsync();
-              setAccepted(!accepted);
-            }}
-            activeOpacity={canAccept ? 0.7 : 1}
-          >
-            <View style={[styles.checkbox, accepted && styles.checkboxChecked, !canAccept && styles.checkboxDisabled]}>
-              {accepted && <Text style={styles.checkmark}>✓</Text>}
-            </View>
-            <Text style={[styles.checkboxLabel, !canAccept && styles.checkboxLabelDisabled]}>
-              I have read and accept all policies
-            </Text>
-          </TouchableOpacity>
+          <CheckRow
+            label="I have read and accept all policies"
+            checked={accepted}
+            disabled={!canAccept}
+            onToggle={() => setAccepted((v) => !v)}
+          />
+          <CheckRow
+            label={AGE_STATEMENT}
+            checked={ageConfirmed}
+            onToggle={() => setAgeConfirmed((v) => !v)}
+          />
+
+          {/* Information only: not part of what the member agrees to above. */}
+          <View style={[styles.divider, styles.aiNoteDivider]} />
+          <Text style={styles.aiNote}>{AI_COMPANION_NOTE}</Text>
         </View>
 
         <TouchableOpacity
@@ -135,6 +176,8 @@ export default function AcceptanceScreen() {
             {submitting ? 'Continuing…' : 'Continue'}
           </Text>
         </TouchableOpacity>
+
+        {error && <Text style={styles.errorText} accessibilityRole="alert">{error}</Text>}
 
         <Text style={styles.policyNote}>
           By continuing, you agree to our policies. They can also be viewed anytime in your profile settings.
@@ -237,6 +280,13 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#0F2A48',
   },
+  aiNoteDivider: { marginTop: spacing.md },
+  aiNote: {
+    marginTop: spacing.md,
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#0F2A48',
+  },
   checkboxDisabled: {
     borderColor: '#D4C4C4',
     backgroundColor: '#F8F5F5',
@@ -267,6 +317,13 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: '600',
+  },
+  errorText: {
+    marginTop: spacing.md,
+    fontSize: 14,
+    color: '#8A1F3D',
+    fontWeight: '600',
+    textAlign: 'center',
   },
   policyNote: {
     marginTop: spacing.md,

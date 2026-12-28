@@ -8,6 +8,7 @@ import { breadcrumb } from '../../lib/crashCapture';
 import type { VoiceErrorKind, VoicePhase } from './useIrisVoiceLoop';
 import IrisBookCard from './IrisBookCard';
 import type { IrisBook } from '../../lib/irisBooks';
+import { IRIS_AI_LINE, IRIS_AI_REMINDER } from '../../lib/irisAiNotice';
 
 const CIRCLE = 168;
 const TRAY_HEIGHT = 84;
@@ -41,14 +42,18 @@ type Props = {
   // A subtle line under Iris (e.g. voice was paused because the app went to
   // the background). Errors take priority.
   notice?: string | null;
+  // 0 until the "Iris is AI" reminder comes due (every three hours), then one
+  // more each time. The line under Iris then reads as the reminder.
+  aiReminder: number;
 };
 
 // State is shown only by the circle: dimmed while the mic is off (starting
 // up, paused, failed), a soft steady ring while listening, a glow that
 // follows the user's voice once she hears them, a slow soft breathing glow
 // while thinking, and a glow that follows Iris's voice while she speaks. No
-// status words on screen; screen readers get labels instead.
-export default function IrisVoiceView({ phase, level, micLevel, replyText, books, onOpenBook, error, onPressCircle, notice }: Props) {
+// status words on screen; screen readers get labels instead. The line saying
+// Iris is AI is always there, in every state.
+export default function IrisVoiceView({ phase, level, micLevel, replyText, books, onOpenBook, error, onPressCircle, notice, aiReminder }: Props) {
   const breath = useRef(new Animated.Value(0)).current;
   // A ring that pulses out once when the circle is tapped while she's
   // starting up or listening (the tap doesn't start anything: she listens
@@ -106,13 +111,25 @@ export default function IrisVoiceView({ phase, level, micLevel, replyText, books
 
   // Iris is speaking over the screen reader during playback, so only
   // announce the quiet states.
+  // A reminder that comes due while she's speaking (or the user is) waits for
+  // the next quiet state, and is read together with it.
+  const announcedReminderRef = useRef(0);
+  const announcedPhaseRef = useRef<VoicePhase | null>(null);
   useEffect(() => {
+    const newPhase = announcedPhaseRef.current !== phase;
+    announcedPhaseRef.current = phase;
     if (!screenReaderOnRef.current) return;
-    if (phase === 'listening' || phase === 'thinking') {
-      breadcrumb(`voice: announce ${phase}`);
-      AccessibilityInfo.announceForAccessibility(A11Y_LABELS[phase]);
+    if (phase === 'speaking' || phase === 'hearing') return;
+    const words: string[] = [];
+    if (aiReminder > announcedReminderRef.current) {
+      announcedReminderRef.current = aiReminder;
+      words.push(IRIS_AI_REMINDER);
     }
-  }, [phase]);
+    if (newPhase && phase !== 'idle') words.push(A11Y_LABELS[phase]);
+    if (words.length === 0) return;
+    breadcrumb(`voice: announce ${phase}`);
+    AccessibilityInfo.announceForAccessibility(words.join(' '));
+  }, [phase, aiReminder]);
 
   const speakingGlow = {
     opacity: level.interpolate({ inputRange: [0, 1], outputRange: [0.25, 0.8], extrapolate: 'clamp' }),
@@ -150,6 +167,10 @@ export default function IrisVoiceView({ phase, level, micLevel, replyText, books
             <Image source={AVATAR} style={styles.avatar} resizeMode="cover" accessibilityIgnoresInvertColors />
           </Pressable>
         </View>
+
+        <Text style={[styles.aiLine, aiReminder > 0 && styles.aiLineReminder]}>
+          {aiReminder > 0 ? IRIS_AI_REMINDER : IRIS_AI_LINE}
+        </Text>
 
         <View style={styles.below}>
           {error ? (
@@ -222,7 +243,13 @@ const styles = StyleSheet.create({
     shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.12, shadowRadius: 12, elevation: 4,
   },
   avatar: { width: CIRCLE, height: CIRCLE, borderRadius: CIRCLE / 2 },
-  below: { minHeight: 120, maxHeight: 200, width: '100%', marginTop: spacing.lg, alignItems: 'center' },
+  aiLine: { textAlign: 'center', fontSize: 14, lineHeight: 20, fontWeight: '600', color: '#0F2A48' },
+  aiLineReminder: {
+    fontWeight: '700', backgroundColor: '#CFDFEE', borderRadius: 12, overflow: 'hidden',
+    paddingHorizontal: spacing.md, paddingVertical: spacing.xs,
+  },
+  // Shrinks on short screens so the line above never pushes into the books.
+  below: { minHeight: 120, maxHeight: 200, flexShrink: 1, width: '100%', marginTop: spacing.sm, alignItems: 'center' },
   errorBox: { alignItems: 'center', gap: spacing.xs },
   errorText: { textAlign: 'center', fontSize: 13, color: '#B09A7E', fontStyle: 'italic' },
   // Same look as the chat's "Voice conversations return next week." line.

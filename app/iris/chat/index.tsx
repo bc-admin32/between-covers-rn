@@ -1,7 +1,7 @@
 import { Component, Suspense, lazy, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
-  StyleSheet, KeyboardAvoidingView, Platform, Image, Pressable, Alert,
+  StyleSheet, KeyboardAvoidingView, Platform, Image, Pressable, Alert, AccessibilityInfo,
 } from 'react-native';
 import type { ScrollViewInstance } from 'react-native';
 import { CaretLeft, Copy, Check, Microphone, ChatCircleText } from '../../../components/icons';
@@ -21,6 +21,8 @@ import { usePlayroom } from '../../../lib/playroomPage';
 import { addSessionBooks, normalizeIrisBooks, type IrisBook } from '../../../lib/irisBooks';
 import { VOICE_CAP_NOTICE, VOICE_INTERRUPTED_NOTICE, withVoiceCapNotice } from '../../../lib/irisVoiceCap';
 import { IrisBookList } from '../../../components/iris/IrisBookCard';
+import { IRIS_AI_LINE, IRIS_AI_REMINDER } from '../../../lib/irisAiNotice';
+import { useIrisAiReminder } from '../../../components/iris/useIrisAiReminder';
 
 // Loaded on first switch to voice, so text chat never loads the audio libraries.
 // If loading throws, VoiceErrorBoundary gets the real error and drops back to
@@ -45,7 +47,8 @@ const DEFAULT_GREETING = "Hi! I'm here to help you find your next great read, ta
 
 type Message = {
   id: string;
-  role: 'iris' | 'user';
+  // notice: the "Iris is AI" reminder. On screen only: never sent or saved.
+  role: 'iris' | 'user' | 'notice';
   text: string;
   // Iris replies: books she recommended, shown as cards under the bubble.
   books?: IrisBook[];
@@ -164,6 +167,23 @@ export default function IrisChatScreen() {
   // mode change (to text, or voice started again) ends the pause.
   const [voicePaused, setVoicePaused] = useState(false);
   useEffect(() => { setVoicePaused(false); }, [mode]);
+
+  // The "Iris is AI" reminder: first chat of the day, then every three hours.
+  // It joins the chat as a system line; in voice mode it also shows under Iris.
+  const [voiceAiReminder, setVoiceAiReminder] = useState(0);
+  useEffect(() => { setVoiceAiReminder(0); }, [mode]);
+  useIrisAiReminder((atStart) => {
+    const line: Message = { id: `notice-${Date.now()}`, role: 'notice', text: IRIS_AI_REMINDER };
+    setMessages((prev) => (atStart ? [line, ...prev] : [...prev, line]));
+    if (mode === 'voice') {
+      setVoiceAiReminder((n) => n + 1); // the voice screen reads it out
+      return;
+    }
+    // Only with a screen reader on (see IrisVoiceView).
+    AccessibilityInfo.isScreenReaderEnabled()
+      .then((on) => { if (on) AccessibilityInfo.announceForAccessibility(IRIS_AI_REMINDER); })
+      .catch(() => {});
+  });
 
   // Starting voice from the toggle or the terms sheet: a new tray.
   const startVoiceFresh = (trail: string) => {
@@ -337,13 +357,8 @@ export default function IrisChatScreen() {
         </View>
 
         <View style={styles.irisHeaderInfo}>
-          <Text style={styles.irisHeaderLabel}>Your Reading Companion</Text>
+          <Text style={styles.irisHeaderLabel}>{IRIS_AI_LINE}</Text>
           <Text style={styles.irisHeaderName}>Iris</Text>
-        </View>
-
-        <View style={styles.onlineIndicator}>
-          <View style={styles.onlineDot} />
-          <Text style={styles.onlineText}>online</Text>
         </View>
 
         <TouchableOpacity
@@ -420,6 +435,7 @@ export default function IrisChatScreen() {
               onBackground={() => setVoicePaused(true)}
               paused={voicePaused}
               notice={voicePaused ? VOICE_INTERRUPTED_NOTICE : null}
+              aiReminder={voiceAiReminder}
               onResume={() => {
                 startBreadcrumbs('voice: resume after background');
                 setVoicePaused(false);
@@ -452,7 +468,9 @@ export default function IrisChatScreen() {
         </View>
 
         {messages.map((msg) => (
-          msg.role === 'iris' ? (
+          msg.role === 'notice' ? (
+            <Text key={msg.id} style={styles.aiNotice}>{msg.text}</Text>
+          ) : msg.role === 'iris' ? (
             <View key={msg.id} style={styles.irisMsgRow}>
               <View style={styles.irisBubbleCol}>
                 <Pressable
@@ -544,11 +562,8 @@ const styles = StyleSheet.create({
   irisHeaderAvatar: { width: 38, height: 38, borderRadius: 19, padding: 2, backgroundColor: 'rgba(169,192,212,0.5)' },
   irisHeaderAvatarImage: { width: 34, height: 34, borderRadius: 17 },
   irisHeaderInfo: { flex: 1 },
-  irisHeaderLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#A9C0D4' },
+  irisHeaderLabel: { fontSize: 12, lineHeight: 16, fontWeight: '600', color: '#0F2A48' },
   irisHeaderName: { fontSize: 20, fontWeight: '600', color: '#0F2A48', fontStyle: 'italic' },
-  onlineIndicator: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  onlineDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#4CAF50' },
-  onlineText: { fontSize: 11, color: '#B09A7E' },
   modeToggle: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(15,42,72,0.06)', alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
   modeToggleVoice: { backgroundColor: '#B83255' },
   modeToggleLocked: { opacity: 0.4 },
@@ -558,6 +573,7 @@ const styles = StyleSheet.create({
   dateSeparator: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: spacing.md },
   dateLine: { flex: 1, height: 1, backgroundColor: 'rgba(0,0,0,0.08)' },
   dateLabel: { fontSize: 11, color: '#B09A7E', letterSpacing: 0.4 },
+  aiNotice: { textAlign: 'center', fontSize: 13, lineHeight: 18, color: '#6A5969', fontWeight: '500', paddingHorizontal: spacing.md, marginBottom: spacing.md },
   irisMsgRow: { flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-end', gap: spacing.sm, marginBottom: spacing.sm },
   irisBubbleCol: { maxWidth: '78%', alignItems: 'flex-end', gap: 4 },
   irisBubble: { backgroundColor: '#fff', borderRadius: 18, borderBottomRightRadius: 4, padding: spacing.md, shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 2, elevation: 1, borderWidth: 1, borderColor: 'rgba(0,0,0,0.06)' },

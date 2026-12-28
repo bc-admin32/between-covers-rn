@@ -1,9 +1,11 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as Linking from 'expo-linking';
-import { useRouter, useRootNavigationState, useSegments } from 'expo-router';
-import { useEffect, useRef } from 'react';
-import { AppState } from 'react-native';
+import {
+  useGlobalSearchParams, usePathname, useRouter, useRootNavigationState, useSegments,
+} from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { AppState, StyleSheet, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as SplashScreen from 'expo-splash-screen';
 import * as Notifications from 'expo-notifications';
@@ -13,6 +15,7 @@ import { analytics, HeyCatchProvider } from '@heycatch/sdk';
 import { colors } from '../lib/theme';
 import { withIAPContext } from '../lib/iap-shim';
 import { initAnalytics, track, sendPendingCrashReports, setScreen } from '../lib/analytics';
+import { needsAgeGate } from '../lib/ageCheck';
 import { captureFromUrl } from '../lib/attribution';
 import { routeForNotification } from '../lib/notificationRoutes';
 import {
@@ -217,6 +220,32 @@ function RootLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [segmentsKey]);
 
+  // A direct link can open a screen without going through launch
+  // (app/index.tsx), so the first in-app screen waits here for the 18+ check
+  // (lib/ageCheck.ts) and goes to the gate if it's still needed; the gate then
+  // carries on to the screen. Policies stay readable, and the reply landing
+  // route shows nothing itself.
+  const pathname = usePathname();
+  const linkParams = useGlobalSearchParams();
+  const [ageCleared, setAgeCleared] = useState(false);
+  const awaitingAge = !ageCleared && isAppArea(segments) && segments[0] !== 'legal' && !onReplyRoute;
+  useEffect(() => {
+    if (!awaitingAge || !navigationState?.key) return;
+    let cancelled = false;
+    needsAgeGate().then((needed) => {
+      if (cancelled) return;
+      if (!needed) { setAgeCleared(true); return; }
+      const query = Object.entries(linkParams)
+        .filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+        .join('&');
+      const next = query ? `${pathname}?${query}` : pathname;
+      router.replace(`/(auth)/age-gate?next=${encodeURIComponent(next)}` as any);
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [awaitingAge, segmentsKey, navigationState?.key]);
+
   // Notification taps. Token registration lives in (tabs)/_layout.tsx so it
   // only runs post-auth. Payload → route mapping: lib/notificationRoutes.ts.
   //   Cold start: the tap that launched the app is read once here
@@ -272,6 +301,8 @@ function RootLayout() {
         <Stack.Screen name="book/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="submissions/[type]" options={{ animation: 'slide_from_right' }} />
       </Stack>
+      {/* Covers the screen until the age check above has answered. */}
+      {awaitingAge && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />}
     </HeyCatchProvider>
   );
 }

@@ -14,6 +14,7 @@ import { apiGet, apiPost, hasSession } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import PostMenu from '../../../../components/lounge/PostMenu';
+import { FORMER_MEMBER_ID, FORMER_MEMBER_NAME } from '../../../../components/lounge/formerMember';
 import { OptimizedImage } from '../../../../components/OptimizedImage';
 import {
   SpoilerCover, SpoilerTag, SpoilerToggle, useSpoilerReveal, isThreadClosedError, THREAD_CLOSED_MESSAGE,
@@ -76,8 +77,13 @@ const isAnonymous = (r: Pick<Reply, 'anonymous' | 'userId'>) => !!r.anonymous ||
 const authorName = (r: Pick<Reply, 'anonymous' | 'userId' | 'displayName'>) =>
   isAnonymous(r) ? ANONYMOUS_NAME : (r.displayName ?? ANONYMOUS_NAME);
 // Quoted names are set by the server ("Anonymous" when the parent is anonymous).
+// Quotes carry no author id, so a former member is known by name here.
 const quotedName = (name: string | null | undefined) =>
-  !name || name === ANONYMOUS_NAME ? ANONYMOUS_NAME : `@${name}`;
+  !name || name === ANONYMOUS_NAME ? ANONYMOUS_NAME
+    : name === FORMER_MEMBER_NAME ? name : `@${name}`;
+// The author's name while you reply to them: "@" for current members only.
+const replyingToName = (r: Pick<Reply, 'anonymous' | 'userId' | 'displayName'>) =>
+  isAnonymous(r) || r.userId === FORMER_MEMBER_ID ? authorName(r) : `@${authorName(r)}`;
 // Blocking hides by userId; anonymous replies have none and are never hidden here.
 const isBlocked = (r: Pick<Reply, 'userId'>, blocked: string[]) => r.userId !== null && blocked.includes(r.userId);
 
@@ -707,7 +713,7 @@ export default function LoungeThreadScreen() {
           {replyingTo && (
             <View style={styles.replyingToBar}>
               <Text style={styles.replyingToText}>
-                ↩ Replying to <Text style={styles.replyingToName}>{isAnonymous(replyingTo) ? ANONYMOUS_NAME : `@${authorName(replyingTo)}`}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
+                ↩ Replying to <Text style={styles.replyingToName}>{replyingToName(replyingTo)}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
               </Text>
               <TouchableOpacity onPress={() => setReplyingTo(null)}>
                 <Text style={styles.replyingToClose}>✕</Text>
@@ -768,7 +774,7 @@ export default function LoungeThreadScreen() {
               value={text}
               onChangeText={setText}
               placeholder={replyingTo
-                ? (isAnonymous(replyingTo) ? `Reply to ${ANONYMOUS_NAME}…` : `Reply to @${authorName(replyingTo)}…`)
+                ? `Reply to ${replyingToName(replyingTo)}…`
                 : 'Add to the conversation…'}
               placeholderTextColor="#C4B5A5"
               multiline

@@ -30,9 +30,11 @@ type Props = {
   onResume: () => void;
   // A subtle line under Iris (the paused-voice notice).
   notice: string | null;
+  // How many times the "Iris is AI" reminder came due in this voice session.
+  aiReminder: number;
 };
 
-export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, paused, onResume, notice, ...loopOpts }: Props) {
+export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, paused, onResume, notice, aiReminder, ...loopOpts }: Props) {
   // active off stops the mic and playback; on again starts the mic the same
   // way as entering voice mode.
   const voice = useIrisVoiceLoop({ ...loopOpts, active: !paused });
@@ -49,6 +51,7 @@ export default function IrisVoiceSession({ paddingBottom, books, onOpenBook, pau
         error={voice.error}
         onPressCircle={paused ? onResume : voice.interrupt}
         notice={notice}
+        aiReminder={aiReminder}
       />
     </View>
   );

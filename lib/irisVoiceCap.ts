@@ -11,7 +11,7 @@ export const VOICE_INTERRUPTED_NOTICE =
 
 export type CapChatMessage = {
   id: string;
-  role: 'iris' | 'user';
+  role: 'iris' | 'user' | 'notice';
   text: string;
   voiceCapNotice?: boolean;
 };

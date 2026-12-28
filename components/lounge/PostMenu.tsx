@@ -5,6 +5,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { apiPost } from '../../lib/api';
 import { hidePost } from './deletePost';
+import { FORMER_MEMBER_ID } from './formerMember';
 import { useGuest } from '../../lib/useGuest';
 import { spacing, radius } from '../../lib/theme';
 
@@ -66,6 +67,8 @@ export default function PostMenu({
   };
 
   const canHide = !!sk && !!onHidden;
+  // Deleted members share one id, so blocking it would hide all of their posts.
+  const canBlock = !!targetUserId && targetUserId !== FORMER_MEMBER_ID;
   const handleHide = async () => {
     setMenuOpen(false);
     if (!sk || !onHidden) return;
@@ -76,7 +79,7 @@ export default function PostMenu({
 
   const handleBlock = async () => {
     setMenuOpen(false);
-    if (!targetUserId) return;
+    if (!targetUserId || !canBlock) return;
     await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
     try {
       await apiPost('/lounge/block-user', { blockedUserId: targetUserId, action: 'block' });
@@ -120,8 +123,8 @@ export default function PostMenu({
                 </TouchableOpacity>
               </>
             )}
-            {/* Never on anonymous posts (no userId to block). */}
-            {targetUserId && (
+            {/* Never on anonymous posts (no userId to block) or former members'. */}
+            {canBlock && (
               <>
                 <View style={styles.menuSep} />
                 <TouchableOpacity style={styles.menuItem} onPress={handleBlock}>

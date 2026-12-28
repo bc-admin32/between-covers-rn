@@ -18,6 +18,11 @@ import { ageSignalSource, canRequestAgeSignal, getAgeSignal, type AgeSignal } fr
 //                         re-sent for another account or a changed outcome
 //   bc_age_confirmed      (lib/guest.ts) set for any adult outcome
 
+// The required box on the policy acceptance screen. The exact text is sent with
+// the acceptance; the server adds the date, time and policy version.
+export const AGE_STATEMENT =
+  "I confirm I'm 18 or older. I understand my account will be closed if that isn't true.";
+
 export type AgeCheckResult = 'adult' | 'minor';
 export type AgeCheckSource = 'apple' | 'google_play' | 'self_attested';
 export type AgeCheck = { result: AgeCheckResult; source: AgeCheckSource };
@@ -77,6 +82,15 @@ export async function recordSelfAttested(result: AgeCheckResult): Promise<void> 
   if (result === 'adult' && (await isAgeBlocked())) return;
   await saveAgeCheck({ result, source: 'self_attested' });
   if (result === 'adult') await confirmAge();
+}
+
+// Whether an in-app screen has to wait for the age gate: this install is
+// blocked, or a guest hasn't answered the question. Members confirm on the
+// policy acceptance screen instead.
+export async function needsAgeGate(): Promise<boolean> {
+  if (await isAgeBlocked()) return true;
+  if (await isAgeConfirmed()) return false;
+  return !(await hasSession().catch(() => false));
 }
 
 // Where launch should go for `target`: blocked installs to the block screen,

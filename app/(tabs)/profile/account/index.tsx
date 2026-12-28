@@ -390,7 +390,7 @@ export default function AccountSettingsScreen() {
   const confirmDeleteAccount = () => {
     Alert.alert(
       'Delete Account',
-      'Are you absolutely sure you want to permanently delete your account? This action cannot be undone.',
+      "Your account closes right away. You have 30 days to email privacy@betweencovers.app if you change your mind. After that, your information is erased. Your Lounge posts stay, shown as 'Former member'.",
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -28,6 +28,7 @@ const USER_DATA_KEYS = [
   'bc_pending_iris_msg',
   'bc_pending_signup',
   'bc_library_view',
+  'bc_iris_ai_reminder_at',
 ];
 
 // Biometric preference — only cleared on hard sign-out
