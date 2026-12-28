@@ -139,6 +139,9 @@ export default function RedirectScreen() {
           return;
         }
         exchangedCodes.add(code);
+        // A new code is a new sign-in (e.g. after signing out in the same app
+        // session), so it may enter the app again.
+        navigatedIntoApp = false;
 
         setStatus('Exchanging token…');
 

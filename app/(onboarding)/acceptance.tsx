@@ -1,13 +1,14 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { apiPost } from '../../lib/api';
 import { normalizeRoute } from '../../lib/routes';
 import { AGE_STATEMENT, recordSelfAttested } from '../../lib/ageCheck';
 import { isAgeConfirmed } from '../../lib/guest';
+import { signOut } from '../../lib/signout';
 import { AI_COMPANION_NOTE } from '../../lib/irisAiNotice';
 import type { PolicyDoc } from '../../lib/policyDocs';
 import { useOpenedPolicies } from '../../components/onboarding/useOpenedPolicies';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Alert, BackHandler, View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,7 +59,37 @@ export default function AcceptanceScreen() {
   // Never pre-checked: each reader confirms their own age.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Android Back leaves the app instead of showing what's underneath (guest
+  // Home, or an earlier Welcome). Only while this page is showing, so Back
+  // from a policy still returns here. iPhone: the swipe is off for this page
+  // in app/_layout.tsx.
+  useFocusEffect(useCallback(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      BackHandler.exitApp();
+      return true;
+    });
+    return () => sub.remove();
+  }, []));
+
+  // The way out for someone who doesn't want to accept. Same steps as Log Out
+  // in Profile; the login screen offers "Continue as guest".
+  const handleSignOut = () => {
+    Alert.alert('Sign out?', 'You can sign back in anytime.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out', style: 'destructive',
+        onPress: async () => {
+          setSigningOut(true);
+          await clearOpened();
+          await signOut({ force: true }).catch(() => {});
+          router.replace('/(auth)/login' as any);
+        },
+      },
+    ]);
+  };
 
   const allDocsOpened = POLICIES.every((p) => openedDocs.has(p.doc));
   const canAccept = allDocsOpened;
@@ -70,7 +101,7 @@ export default function AcceptanceScreen() {
   };
 
   const handleContinue = async () => {
-    if (!canContinue || submitting) return;
+    if (!canContinue || submitting || signingOut) return;
     setSubmitting(true);
     setError(null);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -173,9 +204,9 @@ export default function AcceptanceScreen() {
         </View>
 
         <TouchableOpacity
-          style={[styles.continueButton, (!canContinue || submitting) && styles.continueDisabled]}
+          style={[styles.continueButton, (!canContinue || submitting || signingOut) && styles.continueDisabled]}
           onPress={handleContinue}
-          disabled={!canContinue || submitting}
+          disabled={!canContinue || submitting || signingOut}
         >
           <Text style={styles.continueText}>
             {submitting ? 'Continuing…' : 'Continue'}
@@ -187,6 +218,15 @@ export default function AcceptanceScreen() {
         <Text style={styles.policyNote}>
           By continuing, you agree to our policies. They can also be viewed anytime in your profile settings.
         </Text>
+
+        <TouchableOpacity
+          style={styles.signOut}
+          onPress={handleSignOut}
+          disabled={submitting || signingOut}
+          accessibilityRole="button"
+        >
+          <Text style={styles.signOutText}>{signingOut ? 'Signing out…' : 'Sign out'}</Text>
+        </TouchableOpacity>
       </ScrollView>
     </View>
   );
@@ -329,6 +369,17 @@ const styles = StyleSheet.create({
     color: '#8A1F3D',
     fontWeight: '600',
     textAlign: 'center',
+  },
+  signOut: {
+    marginTop: spacing.sm,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.lg,
+  },
+  signOutText: {
+    fontSize: 14,
+    color: '#0F2A48',
+    textDecorationLine: 'underline',
   },
   policyNote: {
     marginTop: spacing.md,

@@ -295,7 +295,11 @@ function RootLayout() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="(auth)" />
-        <Stack.Screen name="(onboarding)" />
+        {/* iPhone: no swipe back from the policy acceptance page. */}
+        <Stack.Screen
+          name="(onboarding)"
+          options={{ gestureEnabled: !(segments[0] === '(onboarding)' && segments[1] === 'acceptance') }}
+        />
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="legal" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="book/index" options={{ animation: 'slide_from_right' }} />
