@@ -66,13 +66,14 @@ export function indieSpotlightsOf(sections: SpotlightSections | null | undefined
   return raw.filter((s): s is IndieSpotlight => !!s && typeof s.id === 'string').slice(0, 2);
 }
 
-// "Indie", "Newbie Author", in that order; unknown values are ignored.
-export function indieLabelTexts(labels: unknown): string[] {
+// The line under an indie spotlight's name; null with no known label. The
+// website words it the same (between-covers-app: app/spotlight/_lib labelText).
+export function indieLabelText(labels: unknown): string | null {
   const set = new Set(Array.isArray(labels) ? labels : []);
-  const out: string[] = [];
-  if (set.has('indie')) out.push('Indie');
-  if (set.has('newbie')) out.push('Newbie Author');
-  return out;
+  if (set.has('indie') && set.has('newbie')) return 'Indie & Debut Author';
+  if (set.has('indie')) return 'Indie Author';
+  if (set.has('newbie')) return 'Debut Author';
+  return null;
 }
 
 // The spotlight with this id, from the main feature or the indie list.

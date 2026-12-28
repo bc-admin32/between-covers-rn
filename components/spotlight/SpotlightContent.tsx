@@ -7,7 +7,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Export } from '../icons';
 import { spacing } from '../../lib/theme';
 import {
-  indieLabelTexts, hasText, isShareableSpotlightId, spotlightShareUrl,
+  indieLabelText, hasText, isShareableSpotlightId, spotlightShareUrl,
   ownBooksOf, ownBookReleaseLine, safeWebLink,
   type AuthorSpotlight, type IndieSpotlight,
 } from '../../lib/spotlights';
@@ -85,10 +85,9 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   const socialIconColor = playroom ? PR.rose : '#0F2A48';
   const indie = isIndie ? (spotlight as IndieSpotlight) : null;
   const typeLabel = spotlight.role === 'narrator' ? 'Narrator' : 'Author';
-  const labels = indie ? indieLabelTexts(indie.labels) : [];
-  // Beyond the Covers' subtitle under the name: "Newbie Author · Indie", or
-  // "Author" / "Narrator" for the main spotlight.
-  const category = indie ? labels.join(' · ') : typeLabel;
+  // The line under the name: "Debut Author" etc., or "Author" / "Narrator"
+  // for the main spotlight.
+  const category = indie ? indieLabelText(indie.labels) : typeLabel;
   const qa = (indie?.qa ?? []).filter((x) => x && (hasText(x.q) || hasText(x.a))).slice(0, 3);
   const books = spotlight.featuredBooks ?? [];
   // Their own books (indie only), shown first in Books as full-width rows.
@@ -116,6 +115,9 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
     }).catch(() => {});
   };
   const hasPromo = hasText(spotlight.promo?.code);
+  // One featured quote, as on the web page: the short one, or the full one
+  // when there's no short one.
+  const quote = [spotlight.quoteShort, spotlight.quoteFull].find(hasText)?.trim();
 
   return (
     <>
@@ -162,13 +164,11 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
         {!indie && <Text style={styles.eyebrow}>The Mind Behind the Magic</Text>}
         <Text style={styles.name}>{spotlight.name}</Text>
         {indie ? (
-          labels.length > 0 && (
+          category && (
             <View style={styles.labelRow}>
-              {labels.map((l) => (
-                <View key={l} style={styles.label}>
-                  <Text style={styles.labelText}>{l}</Text>
-                </View>
-              ))}
+              <View style={styles.label}>
+                <Text style={styles.labelText}>{category}</Text>
+              </View>
             </View>
           )
         ) : (
@@ -187,6 +187,13 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
           </TouchableOpacity>
         )}
       </View>
+      )}
+
+      {/* FEATURED QUOTE: nothing at all when there's no quote. */}
+      {quote && (
+        <View style={styles.featuredQuote}>
+          <Text style={styles.featuredQuoteText}>“{quote}”</Text>
+        </View>
       )}
 
       {/* SIT WITH ME (main spotlight only) */}
@@ -389,6 +396,9 @@ const styles = StyleSheet.create({
   labelText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#B83255' },
   shareButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
   shareText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: '#B83255' },
+  // The web page's burgundy italic serif (app/spotlight there), sized for a phone.
+  featuredQuote: { paddingHorizontal: spacing.lg, marginTop: spacing.xs, marginBottom: spacing.md },
+  featuredQuoteText: { fontSize: 24, lineHeight: 31, fontFamily: 'Cormorant_700Bold_Italic', color: '#6B2440', textAlign: 'center' },
   swmSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.md },
   swmDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   swmDividerLine: { flex: 1, height: 1, backgroundColor: '#e8e0d4' },

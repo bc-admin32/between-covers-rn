@@ -12,7 +12,7 @@ import { spacing } from '../../../../lib/theme';
 import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import {
-  indieSpotlightsOf, indieLabelTexts,
+  indieSpotlightsOf, indieLabelText,
   type AuthorSpotlight, type IndieSpotlight, type SpotlightSections,
 } from '../../../../lib/spotlights';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
@@ -143,7 +143,7 @@ export default function SpotlightScreen() {
               <View style={styles.section}>
                 <SectionTitle>{main.role === 'narrator' ? 'Narrator Spotlight' : 'Author Spotlight'}</SectionTitle>
                 <View style={styles.cardRow}>
-                  <AuthorCard spotlight={main} tags={[main.role === 'narrator' ? 'Narrator' : 'Author']} width={cardWidth} onPress={() => openAuthor(main.id)} />
+                  <AuthorCard spotlight={main} label={main.role === 'narrator' ? 'Narrator' : 'Author'} width={cardWidth} onPress={() => openAuthor(main.id)} />
                 </View>
               </View>
             )}
@@ -159,7 +159,7 @@ export default function SpotlightScreen() {
                 <SectionTitle>{'Indie & Newbie Authors'}</SectionTitle>
                 <View style={styles.cardRow}>
                   {indie.map((s: IndieSpotlight) => (
-                    <AuthorCard key={s.id} spotlight={s} tags={indieLabelTexts(s.labels)} width={cardWidth} onPress={() => openAuthor(s.id)} />
+                    <AuthorCard key={s.id} spotlight={s} label={indieLabelText(s.labels)} width={cardWidth} onPress={() => openAuthor(s.id)} />
                   ))}
                 </View>
               </View>
@@ -215,9 +215,9 @@ function ComingSoon({ title, text }: { title: string; text: string }) {
   );
 }
 
-function AuthorCard({ spotlight, tags, width, onPress }: {
+function AuthorCard({ spotlight, label, width, onPress }: {
   spotlight: AuthorSpotlight;
-  tags: string[];
+  label: string | null;
   width: number;
   onPress: () => void;
 }) {
@@ -227,7 +227,7 @@ function AuthorCard({ spotlight, tags, width, onPress }: {
       activeOpacity={0.85}
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityLabel={[spotlight.name, ...tags].join(', ')}
+      accessibilityLabel={[spotlight.name, label].filter(Boolean).join(', ')}
     >
       <View style={[styles.cardPhoto, { height: Math.round(width * PHOTO_RATIO) }]}>
         {!!spotlight.headshotUrl && (
@@ -239,9 +239,9 @@ function AuthorCard({ spotlight, tags, width, onPress }: {
           <Text style={styles.cardName} numberOfLines={2}>{spotlight.name}</Text>
         </View>
         <View style={styles.cardTags}>
-          {tags.length > 0 && (
-            <Text style={[styles.category, tags.length > 1 && styles.categoryPair]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
-              {tags.join(' · ')}
+          {label && (
+            <Text style={[styles.category, label.includes('&') && styles.categoryPair]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {label}
             </Text>
           )}
         </View>
@@ -282,8 +282,8 @@ const styles = StyleSheet.create({
   cardNameBox: { height: NAME_HEIGHT, justifyContent: 'center' },
   cardName: { fontSize: 19, lineHeight: 22, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center', includeFontPadding: false },
   cardTags: { height: TAGS_HEIGHT, alignSelf: 'stretch', justifyContent: 'center', marginTop: 6 },
-  // Plain text, no outline; two labels ("Indie · Newbie Author") sit tighter
-  // so they stay on one line on small phones.
+  // Plain text, no outline; "Indie & Debut Author" sits tighter
+  // so it stays on one line on small phones.
   category: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: PR.rose, textAlign: 'center' },
   categoryPair: { fontSize: 9, letterSpacing: 0.2 },
   // The Coming Soon badge.
