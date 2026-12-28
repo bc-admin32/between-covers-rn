@@ -23,6 +23,7 @@ export type AuthorSpotlight = {
   sitWithMe: string | null;
   instagramUrl: string | null;
   tiktokUrl: string | null;
+  threadsUrl?: string | null;
   websiteUrl: string | null;
   promo: SpotlightPromo | null;
   featuredBooks: FeaturedBook[];
@@ -72,4 +73,14 @@ export function findSpotlight(
 // A non-blank string (quoteShort / quoteFull may be "").
 export function hasText(v: unknown): v is string {
   return typeof v === 'string' && v.trim().length > 0;
+}
+
+// Spotlights with a public web page: the main one (mind-week-…) and
+// Spotlights-table ids, which start with the year (2027-…).
+export function isShareableSpotlightId(id: unknown): id is string {
+  return typeof id === 'string' && /^(mind-|\d{4}-)/.test(id);
+}
+
+export function spotlightShareUrl(id: string): string {
+  return `https://www.betweencovers.app/spotlight/${encodeURIComponent(id)}`;
 }

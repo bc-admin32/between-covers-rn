@@ -27,8 +27,9 @@ import {
 // this month's Author or Narrator Spotlight, the Indie & Newbie Authors (0–2),
 // and "Who Are We Sleeping On?", which is always shown. Every author card is
 // the same size. month=previous → last month.
-// An empty section shows a Coming Soon card, but only this month and only once
-// /cozy/home has answered (not from the cache, not after a failed load). Last
+// When this month has no one at all, both sections show a Coming Soon card
+// (only once /cozy/home has answered: not from the cache, not after a failed
+// load). Once anyone is featured, only the sections with someone show. Last
 // month's page hides empty sections.
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
@@ -90,7 +91,7 @@ export default function SpotlightScreen() {
 
   const main = sections?.authorSpotlight ?? null;
   const indie = indieSpotlightsOf(sections);
-  const showComingSoon = monthKey === 'active' && freshLoaded;
+  const showComingSoon = monthKey === 'active' && freshLoaded && !main && indie.length === 0;
   const cardWidth = Math.floor((width - SIDE * 2 - CARD_GAP) / 2);
 
   const openAuthor = (id: string) =>

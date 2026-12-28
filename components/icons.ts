@@ -25,6 +25,7 @@ export const ChatsCircle: Icon = require('phosphor-react-native/src/icons/ChatsC
 export const Check: Icon = require('phosphor-react-native/src/icons/Check').default;
 export const Coffee: Icon = require('phosphor-react-native/src/icons/Coffee').default;
 export const Copy: Icon = require('phosphor-react-native/src/icons/Copy').default;
+export const Export: Icon = require('phosphor-react-native/src/icons/Export').default;
 export const FileText: Icon = require('phosphor-react-native/src/icons/FileText').default;
 export const FilmSlate: Icon = require('phosphor-react-native/src/icons/FilmSlate').default;
 export const Funnel: Icon = require('phosphor-react-native/src/icons/Funnel').default;

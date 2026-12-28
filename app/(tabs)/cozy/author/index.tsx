@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView,
-  StyleSheet, ActivityIndicator, Linking,
+  StyleSheet, ActivityIndicator, Linking, Share,
 } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Export } from '../../../../components/icons';
 import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import * as SecureStore from 'expo-secure-store';
 import { apiGet } from '../../../../lib/api';
@@ -16,7 +17,7 @@ import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
 import { usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import {
-  findSpotlight, indieLabelTexts, hasText,
+  findSpotlight, indieLabelTexts, hasText, isShareableSpotlightId, spotlightShareUrl,
   type AuthorSpotlight, type IndieSpotlight, type SpotlightSections,
 } from '../../../../lib/spotlights';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
@@ -187,7 +188,17 @@ export default function AuthorDetailScreen() {
   const labels = indie ? indieLabelTexts(indie.labels) : [];
   const qa = (indie?.qa ?? []).filter((x) => x && (hasText(x.q) || hasText(x.a))).slice(0, 3);
   const books = spotlight.featuredBooks ?? [];
-  const hasSocial = !!(spotlight.instagramUrl || spotlight.tiktokUrl || spotlight.websiteUrl);
+  const hasSocial = !!(spotlight.instagramUrl || spotlight.tiktokUrl || spotlight.threadsUrl || spotlight.websiteUrl);
+  // Main and indie spotlights have a public web page to share.
+  const canShare = isShareableSpotlightId(spotlight.id);
+  const shareSpotlight = () => {
+    if (!canShare) return;
+    // The link goes in the message: Android ignores a separate url, and on
+    // iPhone passing both would send the link twice.
+    Share.share({
+      message: `Meet ${spotlight.name} in the Beyond the Covers spotlight 💋 ${spotlightShareUrl(spotlight.id)}`,
+    }).catch(() => {});
+  };
   const hasPromo = !!spotlight.promo?.code;
 
   return (
@@ -232,6 +243,18 @@ export default function AuthorDetailScreen() {
             )
           ) : (
             <Text style={[styles.typeLabel, playroom && wr.body]}>{typeLabel}</Text>
+          )}
+          {canShare && (
+            <TouchableOpacity
+              style={[styles.shareButton, playroom && wr.shareButton]}
+              onPress={shareSpotlight}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Share ${spotlight.name}'s spotlight`}
+            >
+              <Export size={15} color={playroom ? ROSE_GOLD : '#B83255'} weight="bold" />
+              <Text style={[styles.shareText, playroom && wr.shareText]}>Share</Text>
+            </TouchableOpacity>
           )}
         </View>
 
@@ -326,6 +349,16 @@ export default function AuthorDetailScreen() {
                   <FontAwesome5 name="tiktok" size={20} color={socialIconColor} />
                 </TouchableOpacity>
               )}
+              {spotlight.threadsUrl && (
+                <TouchableOpacity
+                  style={[styles.socialButton, playroom && wr.card]}
+                  onPress={() => openLink(spotlight.threadsUrl!)}
+                  accessibilityRole="link"
+                  accessibilityLabel="Threads"
+                >
+                  <Ionicons name="logo-threads" size={21} color={socialIconColor} />
+                </TouchableOpacity>
+              )}
               {spotlight.websiteUrl && (
                 <TouchableOpacity
                   style={[styles.socialButton, playroom && wr.card]}
@@ -388,6 +421,8 @@ const styles = StyleSheet.create({
   labelRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 10 },
   label: { borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   labelText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#B83255' },
+  shareButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
+  shareText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: '#B83255' },
   swmSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.md },
   swmDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   swmDividerLine: { flex: 1, height: 1, backgroundColor: '#e8e0d4' },
@@ -477,4 +512,6 @@ const wr = StyleSheet.create({
   promoContainer: { backgroundColor: TILE_FILL, borderWidth: 1, borderColor: CARD_BORDER },
   promoCopyButton: { borderColor: ROSE_GOLD },
   promoCopyButtonActive: { backgroundColor: ROSE_GOLD },
+  shareButton: { borderColor: ROSE_GOLD, backgroundColor: 'rgba(58,10,26,0.4)' },
+  shareText: { color: ROSE_GOLD, fontFamily: FONT_CAPS, fontWeight: 'normal', fontSize: 14, letterSpacing: 1 },
 });
