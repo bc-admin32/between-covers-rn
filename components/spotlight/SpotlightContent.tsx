@@ -7,7 +7,7 @@ import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
 import { Export } from '../icons';
 import { spacing } from '../../lib/theme';
 import {
-  indieLabelText, hasText, isShareableSpotlightId, spotlightShareUrl,
+  indieLabelText, quoteSourceText, hasText, isShareableSpotlightId, spotlightShareUrl,
   ownBooksOf, ownBookReleaseLine, safeWebLink,
   type AuthorSpotlight, type IndieSpotlight,
 } from '../../lib/spotlights';
@@ -118,7 +118,8 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   // One featured quote, as on the web page: the short one, or the full one
   // when there's no short one.
   const quote = [spotlight.quoteShort, spotlight.quoteFull].find(hasText)?.trim();
-  // 32 pt below the quote whatever comes next: PlayRoom's Behind the Pages has
+  const quoteSource = quote ? quoteSourceText(spotlight.quoteSource) : null;
+  // 32 pt below the quote's line whatever comes next: PlayRoom's Behind the Pages has
   // a smaller gap of its own (bioSection) than the other sections.
   const bioIsNext = !(!indie && hasText(spotlight.sitWithMe)) && hasText(spotlight.bio);
   const quoteGap = 32 - (playroom && bioIsNext ? spacing.sm : spacing.lg);
@@ -197,6 +198,8 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {quote && (
         <View style={[styles.featuredQuote, { marginBottom: quoteGap }]}>
           <Text style={styles.featuredQuoteText}>“{quote}”</Text>
+          {quoteSource && <Text style={styles.featuredQuoteSource}>— {quoteSource}</Text>}
+          <View style={styles.featuredQuoteLine} />
         </View>
       )}
 
@@ -400,9 +403,12 @@ const styles = StyleSheet.create({
   labelText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#B83255' },
   shareButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
   shareText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: '#B83255' },
-  // The web page's burgundy italic serif (app/spotlight there), sized for a phone.
-  featuredQuote: { paddingHorizontal: spacing.lg, marginTop: spacing.xs },
-  featuredQuoteText: { fontSize: 24, lineHeight: 31, fontFamily: 'Cormorant_700Bold_Italic', color: '#6B2440', textAlign: 'center' },
+  // The web page's quote (app/spotlight there), sized for a phone: burgundy
+  // italic serif, its source, then a line. 32 above (16 is the name section's).
+  featuredQuote: { paddingHorizontal: spacing.lg, marginTop: spacing.md },
+  featuredQuoteText: { fontSize: 26, lineHeight: 34, fontFamily: 'Cormorant_400Regular_Italic', color: '#6B2440', textAlign: 'center' },
+  featuredQuoteSource: { fontSize: 13, lineHeight: 18, color: '#6A5560', textAlign: 'center', marginTop: 12 },
+  featuredQuoteLine: { height: 1, backgroundColor: '#DDD5C4', marginTop: spacing.xl },
   swmSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.md },
   swmDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   swmDividerLine: { flex: 1, height: 1, backgroundColor: '#e8e0d4' },

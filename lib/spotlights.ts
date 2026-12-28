@@ -102,6 +102,15 @@ export function spotlightShareUrl(id: string): string {
   return `https://www.betweencovers.app/spotlight/${encodeURIComponent(id)}`;
 }
 
+// Where the featured quote is from, as the web page shows it (webSiteOf there):
+// a web address becomes its site name, other text stays as it is; null = none.
+export function quoteSourceText(raw: unknown): string | null {
+  if (!hasText(raw)) return null;
+  const t = raw.trim();
+  if (!/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(t)) return t;
+  return t.replace(/^https?:\/\//i, '').replace(/[:/?#].*$/, '').toLowerCase().replace(/^www\./, '');
+}
+
 // Their own books: missing is []; at most 3; each needs a title and an https cover.
 export function ownBooksOf(raw: unknown): OwnBook[] {
   if (!Array.isArray(raw)) return [];
