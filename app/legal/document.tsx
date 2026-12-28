@@ -8,25 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView } from 'react-native-webview';
 import { spacing } from '../../lib/theme';
-
-const DOC_URLS: Record<string, string> = {
-  'terms-of-use':          'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/terms-of-use.html',
-  'privacy-policy':        'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/privacy-policy.html',
-  'community-guidelines':  'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/community-guidelines.html',
-  'reporting-enforcement': 'https://betweencovers-legal-documents.s3.us-east-1.amazonaws.com/reporting-enforcement.html',
-};
-
-// Accept both short and full key forms
-const NORMALIZE: Record<string, string> = {
-  'terms':                 'terms-of-use',
-  'terms-of-use':          'terms-of-use',
-  'privacy':               'privacy-policy',
-  'privacy-policy':        'privacy-policy',
-  'community':             'community-guidelines',
-  'community-guidelines':  'community-guidelines',
-  'reporting':             'reporting-enforcement',
-  'reporting-enforcement': 'reporting-enforcement',
-};
+import { POLICY_URLS, policyDocFromName, policyDocFromUrl } from '../../lib/policyDocs';
 
 export default function LegalDocumentScreen() {
   const router  = useRouter();
@@ -37,18 +19,27 @@ export default function LegalDocumentScreen() {
   // to never, so the extra-props generic is given explicitly.
   const webViewRef = useRef<WebView<object>>(null);
 
-  const doc = NORMALIZE[params.doc ?? ''] ?? params.doc ?? '';
-  const url = DOC_URLS[doc];
+  const doc = policyDocFromName(params.doc);
+  const url = doc ? POLICY_URLS[doc] : undefined;
 
   const handleShouldStartLoadWithRequest = useCallback((request: any) => {
     const reqUrl: string = request.url;
-    if (reqUrl === url) return true;
+    // The document itself, and its own contents links (#s4).
+    if (reqUrl.split('#')[0] === url) return true;
+    // Links to a policy open here, not in the browser: leaving the app can
+    // get it closed in the background, which loses a new member's place. Back
+    // returns to the policy the link was in.
+    const linked = policyDocFromUrl(reqUrl);
+    if (linked) {
+      if (linked !== doc) router.push(`/legal/document?doc=${linked}` as any);
+      return false;
+    }
     if (reqUrl.startsWith('mailto:') || reqUrl.startsWith('http://') || reqUrl.startsWith('https://')) {
       Linking.openURL(reqUrl).catch(() => {});
       return false;
     }
     return false;
-  }, [url]);
+  }, [url, doc, router]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>

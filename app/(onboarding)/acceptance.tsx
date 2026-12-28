@@ -4,6 +4,8 @@ import { normalizeRoute } from '../../lib/routes';
 import { AGE_STATEMENT, recordSelfAttested } from '../../lib/ageCheck';
 import { isAgeConfirmed } from '../../lib/guest';
 import { AI_COMPANION_NOTE } from '../../lib/irisAiNotice';
+import type { PolicyDoc } from '../../lib/policyDocs';
+import { useOpenedPolicies } from '../../components/onboarding/useOpenedPolicies';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -12,7 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing, radius, colors } from '../../lib/theme';
 
 
-const POLICIES = [
+const POLICIES: { label: string; doc: PolicyDoc; icon: string }[] = [
   { label: 'Terms of Service', doc: 'terms-of-use', icon: '📄' },
   { label: 'Privacy Policy', doc: 'privacy-policy', icon: '🔒' },
   { label: 'Community Guidelines', doc: 'community-guidelines', icon: '👥' },
@@ -50,7 +52,8 @@ export default function AcceptanceScreen() {
   // mode: "onboarding" (default) | "reaccept" — set by authResolve when policy version changes
   const isReaccept = params.mode === 'reaccept';
 
-  const [openedDocs, setOpenedDocs] = useState<Set<string>>(new Set());
+  // Kept on the phone across restarts; the checkboxes below never are.
+  const { opened: openedDocs, markOpened, clearOpened } = useOpenedPolicies(isReaccept ? 'reaccept' : 'onboarding');
   const [accepted, setAccepted] = useState(false);
   // Never pre-checked: each reader confirms their own age.
   const [ageConfirmed, setAgeConfirmed] = useState(false);
@@ -82,6 +85,7 @@ export default function AcceptanceScreen() {
           ageStatement: AGE_STATEMENT,
         });
         await rememberAge();
+        await clearOpened();
         if (res?.nextRoute?.startsWith('/')) {
           router.replace(normalizeRoute(res.nextRoute) as any);
         } else {
@@ -100,6 +104,7 @@ export default function AcceptanceScreen() {
       // fires from the name + genres form, the final step.
       if (res?.nextRoute) {
         await rememberAge();
+        await clearOpened();
         router.replace(normalizeRoute(res.nextRoute) as any);
         return;
       }
@@ -130,7 +135,7 @@ export default function AcceptanceScreen() {
                 <TouchableOpacity
                   style={styles.policyRow}
                   onPress={() => {
-                    setOpenedDocs((prev) => new Set([...prev, p.doc]));
+                    markOpened(p.doc);
                     router.push(`/legal/document?doc=${p.doc}` as any);
                   }}
                 >

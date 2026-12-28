@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, ActivityIndicator } from 'react-native';
+import { Alert, View, Text, TouchableOpacity, StyleSheet, BackHandler, Platform, ActivityIndicator } from 'react-native';
 import { Image } from 'expo-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -92,9 +92,19 @@ export default function AgeGateScreen() {
     await proceed();
   };
 
-  const handleUnder18 = async () => {
-    await recordSelfAttested('minor').catch(() => {});
-    block();
+  // Asked once more before saving: the block stays on this install (on iPhone
+  // even after a reinstall), so a tap by mistake can't be undone.
+  const handleUnder18 = () => {
+    Alert.alert("You're telling us you're under 18. Is that right?", undefined, [
+      { text: 'Go back', style: 'cancel' },
+      {
+        text: 'Yes',
+        onPress: async () => {
+          await recordSelfAttested('minor').catch(() => {});
+          block();
+        },
+      },
+    ]);
   };
 
   // Members skip the guest flow. Sign-in and sign-up are the same OAuth flow

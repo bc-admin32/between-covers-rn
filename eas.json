@@ -60,6 +60,16 @@
         "gradleCommand": ":app:bundleRelease"
       }
     },
+    "phone-test-android": {
+      "extends": "production-google",
+      "channel": "preview",
+      "distribution": "internal",
+      "autoIncrement": false,
+      "android": {
+        "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease"
+      }
+    },
     "production-amazon": {
       "extends": "production",
       "node": "22.23.3",
