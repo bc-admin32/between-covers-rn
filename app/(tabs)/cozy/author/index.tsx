@@ -130,6 +130,8 @@ export default function AuthorDetailScreen() {
             name={tileLabel('talkDirtyToMe')}
             intro={ROOM_INTROS.talkDirtyToMe}
             monthKey={monthKey}
+            showTheme={false}
+            monthFromWeekId
             irisFrom="cozy/author"
             style={{ marginBottom: 0 }}
           />
@@ -140,7 +142,7 @@ export default function AuthorDetailScreen() {
         <View style={styles.bodySection}>
           <TouchableOpacity
             activeOpacity={0.85}
-            style={[styles.submitCard, playroom && prStyles.card]}
+            style={[styles.submitCard, playroom && prStyles.card, playroom && wr.pinkOutline]}
             onPress={() => { if (!requireAccount('submission', { source: 'submissions' })) router.push('/submissions/author' as never); }}
           >
             <Text style={[styles.submitCardBody, playroom && prStyles.body]}>
@@ -199,7 +201,9 @@ const styles = StyleSheet.create({
   },
 });
 
-// PlayRoom months: the back button's outline in the rooms' border color.
+// PlayRoom months: the back button's outline in the rooms' border color, and
+// Beyond the Covers' light pink outline on the "Tell us" box.
 const wr = StyleSheet.create({
   outline: { borderColor: PR.cardBorder },
+  pinkOutline: { borderColor: PR.pinkBorder },
 });

@@ -134,16 +134,17 @@ export function useActiveCozyLayout(): CozyLayout {
 // Kept from every /cozy/home response the app already makes (launch,
 // foreground, the Cozy tab, the rooms), for this month and last month.
 
-export type MonthTheme = { monthLabel?: string; themeTitle?: string };
+export type MonthTheme = { monthLabel?: string; themeTitle?: string; weekId?: string };
 let monthThemes: { active?: MonthTheme; previous?: MonthTheme } = {};
 const themeListeners = new Set<() => void>();
 
 function pickTheme(m: unknown): MonthTheme | undefined {
   if (!m || typeof m !== 'object') return undefined;
-  const month = m as { monthLabel?: unknown; theme?: { title?: unknown } | null };
+  const month = m as { monthLabel?: unknown; theme?: { title?: unknown } | null; weekId?: unknown };
   return {
     monthLabel: typeof month.monthLabel === 'string' ? month.monthLabel : undefined,
     themeTitle: typeof month.theme?.title === 'string' ? month.theme.title : undefined,
+    weekId: typeof month.weekId === 'string' ? month.weekId : undefined,
   };
 }
 
@@ -179,6 +180,16 @@ export function cozyMonthKey(raw?: string | string[]): 'active' | 'previous' {
 // "January" from "January 2027"; "" when unknown.
 export function monthNameFromLabel(monthLabel?: string | null): string {
   return (monthLabel ?? '').trim().split(/\s+/)[0] ?? '';
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+// "January" from "week-2027-01-01", read straight from the digits (no Date,
+// so no time zone shift); "" when it isn't in that form.
+export function monthNameFromWeekId(weekId?: string | null): string {
+  const m = /(\d{4})-(\d{2})-(\d{2})/.exec(weekId ?? '');
+  const i = m ? Number(m[2]) - 1 : -1;
+  return MONTH_NAMES[i] ?? '';
 }
 
 export function newbiesLabel(monthLabel?: string | null): string {

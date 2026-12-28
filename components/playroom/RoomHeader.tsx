@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { HeartStraight } from '../icons';
 import { IRIS_AVATAR } from '../../lib/irisAvatar';
-import { monthNameFromLabel, useMonthTheme } from '../../lib/cozyLayout';
+import { monthNameFromLabel, monthNameFromWeekId, useMonthTheme } from '../../lib/cozyLayout';
 import { spacing } from '../../lib/theme';
 import { WINE, CHAMPAGNE, ROSE_GOLD, CARD_BORDER, FONT_CAPS, FONT_SCRIPT, FONT_THEME, FONT_BODY } from './playroomStyle';
 
@@ -33,6 +33,7 @@ export default function RoomHeader({
   intro,
   monthKey = 'active',
   showTheme = true,
+  monthFromWeekId = false,
   irisFrom,
   right,
   style,
@@ -44,6 +45,9 @@ export default function RoomHeader({
   // false: the month name only, no theme (Newbies is the month's releases,
   // not tied to its theme).
   showTheme?: boolean;
+  // true: the month name from the month's weekId ("week-2027-01-01" →
+  // January) instead of its monthLabel, which can be null (Beyond the Covers).
+  monthFromWeekId?: boolean;
   // Where Iris's chat was opened from, for her greeting (e.g. 'cozy/books').
   irisFrom: string;
   // An extra button left of Iris (Between the Sheets' catalog filter).
@@ -53,7 +57,8 @@ export default function RoomHeader({
 }) {
   const router = useRouter();
   const month = useMonthTheme(monthKey);
-  const themeLine = [monthNameFromLabel(month?.monthLabel), showTheme ? month?.themeTitle : undefined]
+  const monthName = monthFromWeekId ? monthNameFromWeekId(month?.weekId) : monthNameFromLabel(month?.monthLabel);
+  const themeLine = [monthName, showTheme ? month?.themeTitle : undefined]
     .filter(Boolean)
     .join(' · ');
 

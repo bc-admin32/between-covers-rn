@@ -116,6 +116,8 @@ export default function SpotlightScreen() {
           name={tileLabel('talkDirtyToMe')}
           intro={ROOM_INTROS.talkDirtyToMe}
           monthKey={monthKey}
+          showTheme={false}
+          monthFromWeekId
           irisFrom="cozy/spotlight"
           style={{ marginBottom: 0 }}
         />
@@ -246,11 +248,12 @@ function AuthorCard({ spotlight, tags, width, onPress }: {
   );
 }
 
-// The cards match the Newbies book cards: warm white, thin border, soft shadow.
+// The cards match the Newbies book cards (warm white, thin border, soft
+// shadow), outlined in Pillow Talk's light pink.
 const cardBase = {
   borderRadius: 16,
   borderWidth: 1,
-  borderColor: PR.cardBorder,
+  borderColor: PR.pinkBorder,
   backgroundColor: PR.card,
   shadowColor: '#0F2A48',
   shadowOffset: { width: 0, height: 2 },
@@ -284,7 +287,8 @@ const styles = StyleSheet.create({
   soonText: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center' },
 
   suggestSection: { marginTop: spacing.xl },
-  suggestCard: { ...cardBase, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
+  // The blush box (heading 13.3:1, body 5.4:1 on it; the button keeps its own fill).
+  suggestCard: { ...cardBase, backgroundColor: PR.blush, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
   suggestTitle: { fontSize: 22, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center' },
   suggestBody: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center', marginTop: spacing.sm },
   suggestButton: { marginTop: spacing.md, borderRadius: 999, backgroundColor: PR.rose, paddingHorizontal: 26, paddingVertical: 10 },

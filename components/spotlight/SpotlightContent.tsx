@@ -173,7 +173,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {/* A LITTLE SOMETHING ABOUT {NAME} */}
       {hasText(spotlight.funFact) && (
         <View style={styles.bodySection}>
-          <View style={[styles.factCard, playroom && wr.card]}>
+          <View style={[styles.factCard, playroom && wr.fact]}>
             <Text style={[styles.factTitle, playroom && wr.factTitle]}>{`A Little Something About ${spotlight.name}`}</Text>
             <Text style={[styles.factText, playroom && wr.body]}>{spotlight.funFact.trim()}</Text>
           </View>
@@ -235,7 +235,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
             return link ? (
               <TouchableOpacity
                 key={`own-${i}`}
-                style={[styles.ownRow, playroom && wr.card]}
+                style={[styles.ownRow, playroom && wr.ownRow]}
                 onPress={() => openLink(link)}
                 activeOpacity={0.85}
                 accessibilityRole="link"
@@ -244,7 +244,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
                 {row}
               </TouchableOpacity>
             ) : (
-              <View key={`own-${i}`} style={[styles.ownRow, playroom && wr.card]} accessible accessibilityLabel={label}>
+              <View key={`own-${i}`} style={[styles.ownRow, playroom && wr.ownRow]} accessible accessibilityLabel={label}>
                 {row}
               </View>
             );
@@ -259,7 +259,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
               {books.map((book) => (
                 <TouchableOpacity
                   key={book.workId}
-                  style={[styles.smallBookCard, playroom && wr.card]}
+                  style={[styles.smallBookCard, playroom && wr.bookCard]}
                   onPress={() => router.push(`/book?workId=${book.workId}` as any)}
                 >
                   <View style={styles.smallBookCover}>
@@ -398,17 +398,27 @@ const styles = StyleSheet.create({
   promoCopyTextActive: { color: '#fff' },
 });
 
-// PlayRoom months: the rooms' colors (lib/playroomPage PR) over the Classic
-// styles above. Headings #1A1A2E, body #6A5550 and raspberry #B83255 all pass
-// AA on the linen page and on the warm-white cards.
+// PlayRoom months (Beyond the Covers): the rooms' colors (lib/playroomPage PR)
+// over the Classic styles above. Headings #1A1A2E, body #6A5550 and raspberry
+// #B83255 all pass AA on the ivory page, on white and on the blush.
+// Content boxes have Pillow Talk's light pink outline; section titles are bold.
+const bookCard = { backgroundColor: PR.white, borderColor: PR.pinkBorder } as const;
 const wr = StyleSheet.create({
   photoBg: { backgroundColor: PR.coverBg },
   heading: { color: PR.heading },
   body: { color: PR.body },
   quote: { color: PR.body },
-  eyebrow: { color: PR.eyebrow },
+  // Section titles and divider labels (the system font's own bold).
+  eyebrow: { color: PR.eyebrow, fontWeight: '700' },
   goldLine: { backgroundColor: PR.cardBorder },
+  // Round link buttons (button styling unchanged).
   card: { backgroundColor: PR.card, borderColor: PR.cardBorder },
+  // "A Little Something About {name}": the blush box.
+  fact: { backgroundColor: PR.blush, borderColor: PR.pinkBorder },
+  // Book cards and rows: white, pink outline. A row centres its cover, and
+  // its text when that's shorter than the cover.
+  bookCard,
+  ownRow: { ...bookCard, alignItems: 'center' },
   cardTitle: { color: PR.heading },
   cardBody: { color: PR.body },
   factTitle: { color: PR.eyebrow },
@@ -416,7 +426,7 @@ const wr = StyleSheet.create({
   labelText: { color: PR.rose },
   rose: { color: PR.rose },
   onRose: { color: PR.onRose },
-  promoContainer: { backgroundColor: PR.card, borderWidth: 1, borderColor: PR.cardBorder },
+  promoContainer: { backgroundColor: PR.card, borderWidth: 1, borderColor: PR.pinkBorder },
   promoCopyButton: { borderColor: PR.rose },
   promoCopyButtonActive: { backgroundColor: PR.rose },
   shareButton: { borderColor: PR.rose },

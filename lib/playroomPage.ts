@@ -15,6 +15,11 @@ export const PR = {
   rose: '#B83255', // buttons; white text on it is 5.8:1
   onRose: '#FFFFFF',
   cardBorder: '#DDD5C4',
+  // Beyond the Covers only: Pillow Talk's light pink card border and its
+  // blush (the Iris card). Heading 13.3:1, body 5.4:1, raspberry 4.5:1 on blush.
+  pinkBorder: '#E8B4C3',
+  blush: '#F5DDE3',
+  white: '#FFFFFF', // Beyond the Covers' book cards
   softButton: 'rgba(26,26,46,0.06)', // round back/filter buttons
   overlay: 'rgba(26,26,46,0.55)', // behind bottom sheets
 } as const;
