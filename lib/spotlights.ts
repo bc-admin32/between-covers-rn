@@ -36,6 +36,16 @@ export type IndieSpotlight = AuthorSpotlight & {
   readersLove?: string | null;
   perfectIfYouLike?: string | null;
   qa?: { q: string; a: string }[];
+  // Their own books, not in our catalog (up to 3).
+  ownBooks?: OwnBook[] | null;
+};
+
+export type OwnBook = {
+  title: string;
+  coverUrl: string;
+  link?: string | null;
+  releaseDate?: string | null; // YYYY-MM-DD
+  comingSoon?: boolean;
 };
 
 export type SpotlightSections = {
@@ -83,4 +93,45 @@ export function isShareableSpotlightId(id: unknown): id is string {
 
 export function spotlightShareUrl(id: string): string {
   return `https://www.betweencovers.app/spotlight/${encodeURIComponent(id)}`;
+}
+
+// Their own books: missing is []; at most 3; each needs a title and an https cover.
+export function ownBooksOf(raw: unknown): OwnBook[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((b): b is OwnBook => !!b && hasText(b.title) && isHttpsUrl(b.coverUrl))
+    .slice(0, 3);
+}
+
+function isHttpsUrl(v: unknown): boolean {
+  if (typeof v !== 'string') return false;
+  try { return new URL(v.trim()).protocol === 'https:'; } catch { return false; }
+}
+
+// A link the app may open: http(s) only.
+export function safeWebLink(v: unknown): string | null {
+  if (typeof v !== 'string' || !v.trim()) return null;
+  try {
+    const u = new URL(v.trim());
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : null;
+  } catch { return null; }
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// The badge on one of their own books, by the reader's local calendar day:
+// a future release date → "Coming Soon · Feb 14" (", 2028" when it's another
+// year); a date today or past → none; no date → "Coming Soon" if checked.
+export function ownBookBadge(book: OwnBook, now: Date = new Date()): string | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(book.releaseDate ?? '');
+  if (m) {
+    const y = Number(m[1]), mo = Number(m[2]) - 1, d = Number(m[3]);
+    const release = new Date(y, mo, d);
+    if (release.getFullYear() === y && release.getMonth() === mo && release.getDate() === d) {
+      const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (release <= today) return null;
+      return `Coming Soon · ${MONTHS[mo]} ${d}${y !== today.getFullYear() ? `, ${y}` : ''}`;
+    }
+  }
+  return book.comingSoon === true ? 'Coming Soon' : null;
 }

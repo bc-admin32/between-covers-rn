@@ -18,6 +18,7 @@ import { usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import {
   findSpotlight, indieLabelTexts, hasText, isShareableSpotlightId, spotlightShareUrl,
+  ownBooksOf, ownBookBadge, safeWebLink,
   type AuthorSpotlight, type IndieSpotlight, type SpotlightSections,
 } from '../../../../lib/spotlights';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
@@ -188,6 +189,8 @@ export default function AuthorDetailScreen() {
   const labels = indie ? indieLabelTexts(indie.labels) : [];
   const qa = (indie?.qa ?? []).filter((x) => x && (hasText(x.q) || hasText(x.a))).slice(0, 3);
   const books = spotlight.featuredBooks ?? [];
+  // Their own books (indie only), shown first in Books.
+  const ownBooks = indie ? ownBooksOf(indie.ownBooks) : [];
   const hasSocial = !!(spotlight.instagramUrl || spotlight.tiktokUrl || spotlight.threadsUrl || spotlight.websiteUrl);
   // Main and indie spotlights have a public web page to share.
   const canShare = isShareableSpotlightId(spotlight.id);
@@ -303,14 +306,48 @@ export default function AuthorDetailScreen() {
         )}
 
         {/* BOOKS */}
-        {books.length > 0 && (
+        {(ownBooks.length > 0 || books.length > 0) && (
           <View style={styles.bodySection}>
-            <Text style={[styles.sectionTitle, playroom && wr.eyebrow]}>{`Books by ${spotlight.name}`}</Text>
+            <Text style={[styles.sectionTitle, playroom && wr.eyebrow]}>{`${spotlight.role === 'narrator' ? 'Narrated by' : 'Books by'} ${spotlight.name}`}</Text>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.scrollRow}
             >
+              {ownBooks.map((book, i) => {
+                const link = safeWebLink(book.link);
+                const badge = ownBookBadge(book);
+                const card = (
+                  <>
+                    {/* The whole cover, never cropped. */}
+                    <View style={[styles.smallBookCover, playroom && wr.photoBg]}>
+                      <Image source={{ uri: book.coverUrl }} style={styles.smallBookCoverImage} contentFit="contain" />
+                    </View>
+                    {badge && (
+                      <View style={[styles.soonBadge, playroom && wr.soonBadge]}>
+                        <Text style={[styles.soonBadgeText, playroom && wr.soonBadgeText]} numberOfLines={1}>{badge}</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.smallBookTitle, playroom && wr.cardTitle]} numberOfLines={2}>{book.title}</Text>
+                  </>
+                );
+                // Opens their link in the browser; with no link it isn't tappable.
+                return link ? (
+                  <TouchableOpacity
+                    key={`own-${i}`}
+                    style={[styles.smallBookCard, playroom && wr.card]}
+                    onPress={() => openLink(link)}
+                    accessibilityRole="link"
+                    accessibilityLabel={[book.title, badge].filter(Boolean).join(', ')}
+                  >
+                    {card}
+                  </TouchableOpacity>
+                ) : (
+                  <View key={`own-${i}`} style={[styles.smallBookCard, playroom && wr.card]} accessible accessibilityLabel={[book.title, badge].filter(Boolean).join(', ')}>
+                    {card}
+                  </View>
+                );
+              })}
               {books.map((book) => (
                 <TouchableOpacity
                   key={book.workId}
@@ -442,6 +479,8 @@ const styles = StyleSheet.create({
   smallBookCoverImage: { width: '100%', height: '100%' },
   smallBookTitle: { marginTop: 10, fontSize: 13, fontWeight: '400', color: '#0F2A48', lineHeight: 18 },
   smallBookAuthor: { fontSize: 11, color: '#6A5969', marginTop: 3, fontWeight: '300' },
+  soonBadge: { alignSelf: 'flex-start', marginTop: 8, borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 7, paddingVertical: 2, maxWidth: '100%' },
+  soonBadgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: '#B83255' },
   socialRow: { flexDirection: 'row', justifyContent: 'center', gap: 14 },
   socialButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#f0ede4', shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.06, shadowRadius: 6, elevation: 2 },
   promoHeadline: { fontSize: 14, fontStyle: 'italic', color: '#3d352e', textAlign: 'center', marginBottom: 10 },
@@ -513,5 +552,7 @@ const wr = StyleSheet.create({
   promoCopyButton: { borderColor: ROSE_GOLD },
   promoCopyButtonActive: { backgroundColor: ROSE_GOLD },
   shareButton: { borderColor: ROSE_GOLD, backgroundColor: 'rgba(58,10,26,0.4)' },
+  soonBadge: { borderColor: ROSE_GOLD },
+  soonBadgeText: { color: ROSE_GOLD, fontFamily: FONT_BODY, fontWeight: 'normal' },
   shareText: { color: ROSE_GOLD, fontFamily: FONT_CAPS, fontWeight: 'normal', fontSize: 14, letterSpacing: 1 },
 });
