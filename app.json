@@ -15,6 +15,7 @@
       "deploymentTarget": "16.4",
       "usesAppleSignIn": true,
       "infoPlist": {
+        "UIViewControllerBasedStatusBarAppearance": true,
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "Between Covers uses your camera to update your profile photo.",
         "NSPhotoLibraryUsageDescription": "Between Covers uses your photo library to update your profile photo.",

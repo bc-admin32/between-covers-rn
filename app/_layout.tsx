@@ -13,6 +13,7 @@ import * as Updates from 'expo-updates';
 import { useFonts } from 'expo-font';
 import { analytics, HeyCatchProvider } from '@heycatch/sdk';
 import { colors } from '../lib/theme';
+import { useStatusBarScreenOptions } from '../lib/statusBarTone';
 import { withIAPContext } from '../lib/iap-shim';
 import { initAnalytics, track, sendPendingCrashReports, setScreen } from '../lib/analytics';
 import { needsAgeGate } from '../lib/ageCheck';
@@ -45,6 +46,7 @@ SplashScreen.preventAutoHideAsync();
 
 function RootLayout() {
   const router = useRouter();
+  const statusBarOptions = useStatusBarScreenOptions();
 
   // Root navigator readiness. useRootNavigationState() returns undefined until
   // the <Stack> below mounts; deep-link / notification handlers can fire (cold
@@ -291,6 +293,8 @@ function RootLayout() {
           headerShown: false,
           contentStyle: { backgroundColor: colors.background },
           animation: 'fade',
+          // iPhone: the icon color comes from here (lib/statusBarTone.ts).
+          ...statusBarOptions,
         }}
       >
         <Stack.Screen name="index" />

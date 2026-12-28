@@ -573,7 +573,7 @@ const styles = StyleSheet.create({
   irisHeaderAvatar: { width: 38, height: 38, borderRadius: 19, padding: 2, backgroundColor: 'rgba(169,192,212,0.5)' },
   irisHeaderAvatarImage: { width: 34, height: 34, borderRadius: 17 },
   irisHeaderInfo: { flex: 1 },
-  irisHeaderLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#A9C0D4' },
+  irisHeaderLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: '#5B7A90' },
   irisHeaderName: { fontSize: 20, fontWeight: '600', color: '#0F2A48', fontStyle: 'italic' },
   irisHeaderAi: { fontSize: 14, lineHeight: 18, fontWeight: '400', color: '#0F2A48' },
   modeToggle: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(15,42,72,0.06)', alignItems: 'center', justifyContent: 'center', marginLeft: spacing.xs },
