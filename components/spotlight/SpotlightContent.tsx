@@ -118,6 +118,10 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   // One featured quote, as on the web page: the short one, or the full one
   // when there's no short one.
   const quote = [spotlight.quoteShort, spotlight.quoteFull].find(hasText)?.trim();
+  // 32 pt below the quote whatever comes next: PlayRoom's Behind the Pages has
+  // a smaller gap of its own (bioSection) than the other sections.
+  const bioIsNext = !(!indie && hasText(spotlight.sitWithMe)) && hasText(spotlight.bio);
+  const quoteGap = 32 - (playroom && bioIsNext ? spacing.sm : spacing.lg);
 
   return (
     <>
@@ -191,7 +195,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
 
       {/* FEATURED QUOTE: nothing at all when there's no quote. */}
       {quote && (
-        <View style={styles.featuredQuote}>
+        <View style={[styles.featuredQuote, { marginBottom: quoteGap }]}>
           <Text style={styles.featuredQuoteText}>“{quote}”</Text>
         </View>
       )}
@@ -397,7 +401,7 @@ const styles = StyleSheet.create({
   shareButton: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, borderWidth: 1, borderColor: '#B83255', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 6 },
   shareText: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, color: '#B83255' },
   // The web page's burgundy italic serif (app/spotlight there), sized for a phone.
-  featuredQuote: { paddingHorizontal: spacing.lg, marginTop: spacing.xs, marginBottom: spacing.md },
+  featuredQuote: { paddingHorizontal: spacing.lg, marginTop: spacing.xs },
   featuredQuoteText: { fontSize: 24, lineHeight: 31, fontFamily: 'Cormorant_700Bold_Italic', color: '#6B2440', textAlign: 'center' },
   swmSection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg, marginBottom: spacing.md },
   swmDivider: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
