@@ -37,12 +37,14 @@ import { PR } from '../../../../lib/playroomPage';
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
 const CACHE_KEY = 'bc_cozy_cache_v2';
 
-const SIDE = spacing.md;
+// Side margins: the same as the full page's content boxes (SpotlightContent),
+// so every box on Beyond the Covers lines up.
+const SIDE = spacing.lg;
 const CARD_GAP = 12;
 const PHOTO_RATIO = 5 / 4; // height / width
-// Two lines of name + up to two rows of tags: the same on every card.
+// Two lines of name + one line of category: the same on every card.
 const NAME_HEIGHT = 44;
-const TAGS_HEIGHT = 48;
+const TAGS_HEIGHT = 18;
 
 type Month = { sections?: SpotlightSections | null };
 
@@ -198,7 +200,7 @@ function SectionTitle({ children }: { children: string }) {
 }
 
 // An empty section this month: its heading, then a card (not tappable) with a
-// Coming Soon badge like the author labels. No photo or placeholder.
+// Coming Soon badge. No photo or placeholder.
 function ComingSoon({ title, text }: { title: string; text: string }) {
   return (
     <View style={styles.section}>
@@ -237,11 +239,11 @@ function AuthorCard({ spotlight, tags, width, onPress }: {
           <Text style={styles.cardName} numberOfLines={2}>{spotlight.name}</Text>
         </View>
         <View style={styles.cardTags}>
-          {tags.map((t) => (
-            <View key={t} style={styles.tag}>
-              <Text style={styles.tagText} numberOfLines={1}>{t}</Text>
-            </View>
-          ))}
+          {tags.length > 0 && (
+            <Text style={[styles.category, tags.length > 1 && styles.categoryPair]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+              {tags.join(' · ')}
+            </Text>
+          )}
         </View>
       </View>
     </TouchableOpacity>
@@ -276,21 +278,27 @@ const styles = StyleSheet.create({
   cardRow: { flexDirection: 'row', justifyContent: 'center', gap: CARD_GAP },
   card: { ...cardBase, overflow: 'hidden' },
   cardPhoto: { width: '100%', backgroundColor: PR.coverBg, overflow: 'hidden', borderTopLeftRadius: 15, borderTopRightRadius: 15 },
-  cardText: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12, alignItems: 'center' },
+  cardText: { paddingHorizontal: 6, paddingTop: 10, paddingBottom: 12, alignItems: 'center' },
   cardNameBox: { height: NAME_HEIGHT, justifyContent: 'center' },
   cardName: { fontSize: 19, lineHeight: 22, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center', includeFontPadding: false },
-  cardTags: { height: TAGS_HEIGHT, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', gap: 6, marginTop: 6 },
+  cardTags: { height: TAGS_HEIGHT, alignSelf: 'stretch', justifyContent: 'center', marginTop: 6 },
+  // Plain text, no outline; two labels ("Indie · Newbie Author") sit tighter
+  // so they stay on one line on small phones.
+  category: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: PR.rose, textAlign: 'center' },
+  categoryPair: { fontSize: 9, letterSpacing: 0.2 },
+  // The Coming Soon badge.
   tag: { borderWidth: 1, borderColor: PR.rose, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
   tagText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: PR.rose },
 
   soonCard: { ...cardBase, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center', gap: spacing.sm },
-  soonText: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center' },
+  soonText: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.bodyStrong, textAlign: 'center' },
 
   suggestSection: { marginTop: spacing.xl },
   // The blush box (heading 13.3:1, body 5.4:1 on it; the button keeps its own fill).
   suggestCard: { ...cardBase, backgroundColor: PR.blush, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
-  suggestTitle: { fontSize: 22, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center' },
-  suggestBody: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center', marginTop: spacing.sm },
+  // Bold italic raspberry serif, like "A Little Something About" (4.5:1 on blush).
+  suggestTitle: { fontSize: 22, lineHeight: 28, color: PR.rose, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center' },
+  suggestBody: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.bodyStrong, textAlign: 'center', marginTop: spacing.sm },
   suggestButton: { marginTop: spacing.md, borderRadius: 999, backgroundColor: PR.rose, paddingHorizontal: 26, paddingVertical: 10 },
   suggestButtonText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.6, color: PR.onRose },
 });

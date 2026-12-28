@@ -145,7 +145,7 @@ export default function AuthorDetailScreen() {
             style={[styles.submitCard, playroom && prStyles.card, playroom && wr.pinkOutline]}
             onPress={() => { if (!requireAccount('submission', { source: 'submissions' })) router.push('/submissions/author' as never); }}
           >
-            <Text style={[styles.submitCardBody, playroom && prStyles.body]}>
+            <Text style={[styles.submitCardBody, playroom && wr.bodyStrong]}>
               Know an author or narrator we should spotlight?
             </Text>
             <Text style={[styles.submitCardCta, playroom && prStyles.eyebrow]}>Tell us →</Text>
@@ -206,4 +206,5 @@ const styles = StyleSheet.create({
 const wr = StyleSheet.create({
   outline: { borderColor: PR.cardBorder },
   pinkOutline: { borderColor: PR.pinkBorder },
+  bodyStrong: { color: PR.bodyStrong },
 });

@@ -59,7 +59,15 @@ function Divider({ label, playroom }: { label: string; playroom: boolean }) {
   return (
     <View style={styles.swmDivider}>
       <View style={[styles.swmDividerLine, playroom && wr.goldLine]} />
-      <Text style={[styles.swmDividerText, playroom && wr.eyebrow]}>{label}</Text>
+      {/* Beyond the Covers: section-header size, always one line. */}
+      <Text
+        style={[styles.swmDividerText, playroom && wr.eyebrow, playroom && wr.dividerText]}
+        numberOfLines={playroom ? 1 : undefined}
+        adjustsFontSizeToFit={playroom}
+        minimumFontScale={0.85}
+      >
+        {label}
+      </Text>
       <View style={[styles.swmDividerLine, playroom && wr.goldLine]} />
     </View>
   );
@@ -78,6 +86,9 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   const indie = isIndie ? (spotlight as IndieSpotlight) : null;
   const typeLabel = spotlight.role === 'narrator' ? 'Narrator' : 'Author';
   const labels = indie ? indieLabelTexts(indie.labels) : [];
+  // Beyond the Covers' subtitle under the name: "Newbie Author · Indie", or
+  // "Author" / "Narrator" for the main spotlight.
+  const category = indie ? labels.join(' · ') : typeLabel;
   const qa = (indie?.qa ?? []).filter((x) => x && (hasText(x.q) || hasText(x.a))).slice(0, 3);
   const books = spotlight.featuredBooks ?? [];
   // Their own books (indie only), shown first in Books as full-width rows.
@@ -123,36 +134,60 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       </View>
 
       {/* HEADER */}
+      {playroom ? (
+        // Beyond the Covers: name and category centred on the page, with the
+        // round share button at the right edge (lined up with the boxes). An
+        // empty column of the same width on the left keeps the name centred,
+        // so a long name wraps instead of running under the button.
+        <View style={[styles.headerBlock, wr.headerRow]}>
+          {canShare && <View style={wr.headerSide} />}
+          <View style={wr.headerMiddle}>
+            <Text style={[styles.name, wr.heading]}>{spotlight.name}</Text>
+            {category ? <Text style={wr.category} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>{category}</Text> : null}
+          </View>
+          {canShare && (
+            <TouchableOpacity
+              style={[wr.headerSide, wr.shareRound]}
+              onPress={shareSpotlight}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Share ${spotlight.name}'s page`}
+            >
+              <Export size={18} color={PR.rose} weight="bold" />
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : (
       <View style={styles.headerBlock}>
-        {/* PlayRoom: the room header already names the room. */}
-        {!playroom && !indie && <Text style={styles.eyebrow}>The Mind Behind the Magic</Text>}
-        <Text style={[styles.name, playroom && wr.heading]}>{spotlight.name}</Text>
+        {!indie && <Text style={styles.eyebrow}>The Mind Behind the Magic</Text>}
+        <Text style={styles.name}>{spotlight.name}</Text>
         {indie ? (
           labels.length > 0 && (
             <View style={styles.labelRow}>
               {labels.map((l) => (
-                <View key={l} style={[styles.label, playroom && wr.labelPill]}>
-                  <Text style={[styles.labelText, playroom && wr.labelText]}>{l}</Text>
+                <View key={l} style={styles.label}>
+                  <Text style={styles.labelText}>{l}</Text>
                 </View>
               ))}
             </View>
           )
         ) : (
-          <Text style={[styles.typeLabel, playroom && wr.body]}>{typeLabel}</Text>
+          <Text style={styles.typeLabel}>{typeLabel}</Text>
         )}
         {canShare && (
           <TouchableOpacity
-            style={[styles.shareButton, playroom && wr.shareButton]}
+            style={styles.shareButton}
             onPress={shareSpotlight}
             activeOpacity={0.8}
             accessibilityRole="button"
             accessibilityLabel={`Share ${spotlight.name}'s spotlight`}
           >
-            <Export size={15} color={playroom ? PR.rose : '#B83255'} weight="bold" />
-            <Text style={[styles.shareText, playroom && wr.shareText]}>Share</Text>
+            <Export size={15} color="#B83255" weight="bold" />
+            <Text style={styles.shareText}>Share</Text>
           </TouchableOpacity>
         )}
       </View>
+      )}
 
       {/* SIT WITH ME (main spotlight only) */}
       {!indie && hasText(spotlight.sitWithMe) && (
@@ -164,7 +199,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
 
       {/* BEHIND THE PAGES: the full bio */}
       {hasText(spotlight.bio) && (
-        <View style={styles.bodySection}>
+        <View style={[styles.bodySection, playroom && wr.bioSection]}>
           <Text style={[styles.sectionTitle, playroom && wr.eyebrow]}>Behind the Pages</Text>
           <Text style={[styles.bioText, playroom && wr.body]}>{spotlight.bio.trim()}</Text>
         </View>
@@ -220,7 +255,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
               <>
                 {/* The whole cover on white, never cropped or stretched; the
                     box keeps its size however long the description is. */}
-                <View style={styles.ownCover}>
+                <View style={[styles.ownCover, playroom && wr.ownCover]}>
                   <Image source={{ uri: book.coverUrl }} style={styles.fill} contentFit="contain" accessible={false} />
                 </View>
                 <View style={styles.ownText}>
@@ -259,7 +294,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
               {books.map((book) => (
                 <TouchableOpacity
                   key={book.workId}
-                  style={[styles.smallBookCard, playroom && wr.bookCard]}
+                  style={[styles.smallBookCard, playroom && wr.smallBookCard]}
                   onPress={() => router.push(`/book?workId=${book.workId}` as any)}
                 >
                   <View style={styles.smallBookCover}>
@@ -406,29 +441,41 @@ const bookCard = { backgroundColor: PR.white, borderColor: PR.pinkBorder } as co
 const wr = StyleSheet.create({
   photoBg: { backgroundColor: PR.coverBg },
   heading: { color: PR.heading },
-  body: { color: PR.body },
-  quote: { color: PR.body },
+  // Body text: a little darker, and regular rather than light (real weights).
+  body: { color: PR.bodyStrong, fontWeight: '400' },
+  quote: { color: PR.bodyStrong },
   // Section titles and divider labels (the system font's own bold).
   eyebrow: { color: PR.eyebrow, fontWeight: '700' },
+  // Divider labels at the section titles' size; one line even on small phones.
+  dividerText: { fontSize: 13, letterSpacing: 1.6, flexShrink: 1, textAlign: 'center' },
   goldLine: { backgroundColor: PR.cardBorder },
-  // Round link buttons (button styling unchanged).
-  card: { backgroundColor: PR.card, borderColor: PR.cardBorder },
+  // Name section: [empty 44 | name and category | share 44], sides as wide as
+  // the content boxes' padding so the button lines up with their right edge.
+  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerSide: { width: 44, height: 44 },
+  headerMiddle: { flex: 1, minWidth: 0, alignItems: 'center' },
+  category: { marginTop: 6, fontSize: 11, fontWeight: '700', letterSpacing: 1.4, textTransform: 'uppercase', color: PR.rose, textAlign: 'center' },
+  shareRound: { borderRadius: 22, borderWidth: 1, borderColor: PR.pinkBorder, backgroundColor: PR.card, alignItems: 'center', justifyContent: 'center' },
+  // "Behind the Pages": the same gap above it as between the other sections.
+  bioSection: { marginTop: spacing.sm },
+  // Their own book covers about 12% larger (96 × 144 → 108 × 162, still 2:3).
+  ownCover: { width: 108, height: 162 },
+  // Round link buttons: button styling, with the boxes' light pink outline.
+  card: { backgroundColor: PR.card, borderColor: PR.pinkBorder },
   // "A Little Something About {name}": the blush box.
   fact: { backgroundColor: PR.blush, borderColor: PR.pinkBorder },
   // Book cards and rows: white, pink outline. A row centres its cover, and
   // its text when that's shorter than the cover.
-  bookCard,
+  // The carousel's cards are wider so their covers are 12% larger too (94 → 105).
+  smallBookCard: { ...bookCard, width: 131 },
   ownRow: { ...bookCard, alignItems: 'center' },
   cardTitle: { color: PR.heading },
-  cardBody: { color: PR.body },
+  // Book descriptions and authors: the body text's darker color and regular weight.
+  cardBody: { color: PR.bodyStrong, fontWeight: '400' },
   factTitle: { color: PR.eyebrow },
-  labelPill: { borderColor: PR.rose },
-  labelText: { color: PR.rose },
   rose: { color: PR.rose },
   onRose: { color: PR.onRose },
   promoContainer: { backgroundColor: PR.card, borderWidth: 1, borderColor: PR.pinkBorder },
   promoCopyButton: { borderColor: PR.rose },
   promoCopyButtonActive: { backgroundColor: PR.rose },
-  shareButton: { borderColor: PR.rose },
-  shareText: { color: PR.rose },
 });

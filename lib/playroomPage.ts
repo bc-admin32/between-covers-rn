@@ -20,6 +20,9 @@ export const PR = {
   pinkBorder: '#E8B4C3',
   blush: '#F5DDE3',
   white: '#FFFFFF', // Beyond the Covers' book cards
+  // Beyond the Covers' body text: a little darker than `body` (7.3:1 on the
+  // page, 8.5:1 on white, 6.6:1 on blush), set in the regular weight.
+  bodyStrong: '#5C4844',
   softButton: 'rgba(26,26,46,0.06)', // round back/filter buttons
   overlay: 'rgba(26,26,46,0.55)', // behind bottom sheets
 } as const;
