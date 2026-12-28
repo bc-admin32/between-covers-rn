@@ -11,16 +11,15 @@ import {
   ownBooksOf, ownBookReleaseLine, safeWebLink,
   type AuthorSpotlight, type IndieSpotlight,
 } from '../../lib/spotlights';
-import {
-  WINE, CHAMPAGNE, ROSE_GOLD, GOLD, TILE_FILL, CARD_BORDER,
-  FONT_CAPS, FONT_TILE, FONT_BODY, FONT_THEME,
-} from '../playroom/playroomStyle';
+import { PR } from '../../lib/playroomPage';
 
 // One person's full spotlight: photo, name, labels, Share, Sit With Me, bio,
 // "A Little Something About {name}", In Their Words, Why Readers Love Them,
 // Perfect If You Like, books, links and promo. Used by the author page and by
 // the Beyond the Covers page when exactly one person is featured, so the two
-// always match. PlayRoom months use the wine look; Classic months look as before.
+// always match. PlayRoom months use the PlayRoom rooms' light look (linen page,
+// warm-white cards, dark text, raspberry accents) under the wine room header;
+// Classic months look as before.
 
 async function openLink(url: string) {
   // Linking.openURL hands off to the OS, which picks the installed app
@@ -75,7 +74,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   topInset?: number;
 }) {
   const router = useRouter();
-  const socialIconColor = playroom ? CHAMPAGNE : '#0F2A48';
+  const socialIconColor = playroom ? PR.rose : '#0F2A48';
   const indie = isIndie ? (spotlight as IndieSpotlight) : null;
   const typeLabel = spotlight.role === 'narrator' ? 'Narrator' : 'Author';
   const labels = indie ? indieLabelTexts(indie.labels) : [];
@@ -83,7 +82,18 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
   const books = spotlight.featuredBooks ?? [];
   // Their own books (indie only), shown first in Books as full-width rows.
   const ownBooks = indie ? ownBooksOf(indie.ownBooks) : [];
-  const hasSocial = !!(spotlight.instagramUrl || spotlight.tiktokUrl || spotlight.threadsUrl || spotlight.websiteUrl);
+  // Each link shows only when it has text; Connect only when one does.
+  const social = {
+    instagram: hasText(spotlight.instagramUrl) ? spotlight.instagramUrl.trim() : null,
+    tiktok: hasText(spotlight.tiktokUrl) ? spotlight.tiktokUrl.trim() : null,
+    threads: hasText(spotlight.threadsUrl) ? spotlight.threadsUrl.trim() : null,
+    website: hasText(spotlight.websiteUrl) ? spotlight.websiteUrl.trim() : null,
+  };
+  const hasSocial = !!(social.instagram || social.tiktok || social.threads || social.website);
+  // The wide crop made for this photo; older photos have only the round one,
+  // which is then lined up toward the top so heads aren't cut off.
+  const wide = hasText(spotlight.headshotWideUrl) ? spotlight.headshotWideUrl : null;
+  const photo = wide ?? (hasText(spotlight.headshotUrl) ? spotlight.headshotUrl : null);
   // Main and indie spotlights have a public web page to share.
   const canShare = isShareableSpotlightId(spotlight.id);
   const shareSpotlight = () => {
@@ -94,13 +104,22 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       message: `Meet ${spotlight.name} in the Beyond the Covers spotlight 💋 ${spotlightShareUrl(spotlight.id)}`,
     }).catch(() => {});
   };
-  const hasPromo = !!spotlight.promo?.code;
+  const hasPromo = hasText(spotlight.promo?.code);
 
   return (
     <>
-      {/* HERO */}
+      {/* HERO: always 4:3, so the wide crop made in the admin fits exactly. */}
       <View style={[styles.hero, playroom && wr.photoBg, { paddingTop: playroom ? 0 : topInset }]}>
-        <Image source={{ uri: spotlight.headshotUrl }} style={[styles.heroImage, playroom && wr.photoBg]} />
+        {/* No photo yet: nothing here (the safe area still applies). */}
+        {photo && (
+          <Image
+            source={{ uri: photo }}
+            style={[styles.heroImage, playroom && wr.photoBg]}
+            contentFit="cover"
+            contentPosition={wide ? 'center' : { left: '50%', top: '20%' }}
+            accessible={false}
+          />
+        )}
       </View>
 
       {/* HEADER */}
@@ -129,7 +148,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
             accessibilityRole="button"
             accessibilityLabel={`Share ${spotlight.name}'s spotlight`}
           >
-            <Export size={15} color={playroom ? ROSE_GOLD : '#B83255'} weight="bold" />
+            <Export size={15} color={playroom ? PR.rose : '#B83255'} weight="bold" />
             <Text style={[styles.shareText, playroom && wr.shareText]}>Share</Text>
           </TouchableOpacity>
         )}
@@ -139,14 +158,15 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {!indie && hasText(spotlight.sitWithMe) && (
         <View style={styles.swmSection}>
           <Divider label="Sit With Me" playroom={playroom} />
-          <Text style={[styles.swmText, playroom && wr.quote]}>"{spotlight.sitWithMe}"</Text>
+          <Text style={[styles.swmText, playroom && wr.quote]}>"{spotlight.sitWithMe.trim()}"</Text>
         </View>
       )}
 
-      {/* FULL BIO */}
+      {/* BEHIND THE PAGES: the full bio */}
       {hasText(spotlight.bio) && (
         <View style={styles.bodySection}>
-          <Text style={[styles.bioText, playroom && wr.body]}>{spotlight.bio}</Text>
+          <Text style={[styles.sectionTitle, playroom && wr.eyebrow]}>Behind the Pages</Text>
+          <Text style={[styles.bioText, playroom && wr.body]}>{spotlight.bio.trim()}</Text>
         </View>
       )}
 
@@ -155,7 +175,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
         <View style={styles.bodySection}>
           <View style={[styles.factCard, playroom && wr.card]}>
             <Text style={[styles.factTitle, playroom && wr.factTitle]}>{`A Little Something About ${spotlight.name}`}</Text>
-            <Text style={[styles.factText, playroom && wr.body]}>{spotlight.funFact}</Text>
+            <Text style={[styles.factText, playroom && wr.body]}>{spotlight.funFact.trim()}</Text>
           </View>
         </View>
       )}
@@ -166,8 +186,8 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
           <Divider label="In Their Words" playroom={playroom} />
           {qa.map((x, i) => (
             <View key={i} style={i > 0 ? styles.qaGap : undefined}>
-              {hasText(x.q) && <Text style={[styles.qaQ, playroom && wr.heading]}>{x.q}</Text>}
-              {hasText(x.a) && <Text style={[styles.qaA, playroom && wr.quote]}>{x.a}</Text>}
+              {hasText(x.q) && <Text style={[styles.qaQ, playroom && wr.heading]}>{x.q.trim()}</Text>}
+              {hasText(x.a) && <Text style={[styles.qaA, playroom && wr.quote]}>{x.a.trim()}</Text>}
             </View>
           ))}
         </View>
@@ -177,7 +197,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {indie && hasText(indie.readersLove) && (
         <View style={styles.swmSection}>
           <Divider label="Why Readers Love Them" playroom={playroom} />
-          <Text style={[styles.bioText, styles.centered, playroom && wr.body]}>{indie.readersLove}</Text>
+          <Text style={[styles.bioText, styles.centered, playroom && wr.body]}>{indie.readersLove.trim()}</Text>
         </View>
       )}
 
@@ -185,7 +205,7 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {indie && hasText(indie.perfectIfYouLike) && (
         <View style={styles.swmSection}>
           <Divider label="Perfect If You Like" playroom={playroom} />
-          <Text style={[styles.swmText, playroom && wr.quote]}>{indie.perfectIfYouLike}</Text>
+          <Text style={[styles.swmText, playroom && wr.quote]}>{indie.perfectIfYouLike.trim()}</Text>
         </View>
       )}
 
@@ -198,18 +218,19 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
             const when = ownBookReleaseLine(book);
             const row = (
               <>
-                {/* The whole cover, never cropped. */}
-                <View style={[styles.ownCover, playroom && wr.photoBg]}>
-                  <Image source={{ uri: book.coverUrl }} style={styles.fill} contentFit="contain" />
+                {/* The whole cover on white, never cropped or stretched; the
+                    box keeps its size however long the description is. */}
+                <View style={styles.ownCover}>
+                  <Image source={{ uri: book.coverUrl }} style={styles.fill} contentFit="contain" accessible={false} />
                 </View>
                 <View style={styles.ownText}>
                   {when && <Text style={[styles.ownWhen, playroom && wr.rose]}>{when}</Text>}
-                  <Text style={[styles.ownTitle, playroom && wr.cardTitle]}>{book.title}</Text>
-                  {hasText(book.blurb) && <Text style={[styles.ownBlurb, playroom && wr.cardBody]}>{book.blurb}</Text>}
+                  <Text style={[styles.ownTitle, playroom && wr.cardTitle]}>{book.title.trim()}</Text>
+                  {hasText(book.blurb) && <Text style={[styles.ownBlurb, playroom && wr.cardBody]}>{book.blurb.trim()}</Text>}
                 </View>
               </>
             );
-            const label = [book.title, when].filter(Boolean).join(', ');
+            const label = [book.title.trim(), when].filter(Boolean).join(', ');
             // Opens their link in the browser; with no link it isn't tappable.
             return link ? (
               <TouchableOpacity
@@ -241,11 +262,13 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
                   style={[styles.smallBookCard, playroom && wr.card]}
                   onPress={() => router.push(`/book?workId=${book.workId}` as any)}
                 >
-                  <View style={[styles.smallBookCover, playroom && wr.photoBg]}>
-                    <Image source={{ uri: book.coverUrl }} style={styles.fill} />
+                  <View style={styles.smallBookCover}>
+                    <Image source={{ uri: book.coverUrl }} style={styles.fill} contentFit="contain" accessible={false} />
                   </View>
                   <Text style={[styles.smallBookTitle, playroom && wr.cardTitle]} numberOfLines={2}>{book.title}</Text>
-                  <Text style={[styles.smallBookAuthor, playroom && wr.cardBody]} numberOfLines={1}>{book.author}</Text>
+                  {hasText(book.author) && (
+                    <Text style={[styles.smallBookAuthor, playroom && wr.cardBody]} numberOfLines={1}>{book.author}</Text>
+                  )}
                 </TouchableOpacity>
               ))}
             </ScrollView>
@@ -258,28 +281,43 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
         <View style={styles.bodySection}>
           <Text style={[styles.sectionTitle, styles.sectionTitleCentered, playroom && wr.eyebrow]}>Connect</Text>
           <View style={styles.socialRow}>
-            {spotlight.instagramUrl && (
-              <TouchableOpacity style={[styles.socialButton, playroom && wr.card]} onPress={() => openLink(spotlight.instagramUrl!)}>
+            {social.instagram && (
+              <TouchableOpacity
+                style={[styles.socialButton, playroom && wr.card]}
+                onPress={() => openLink(social.instagram!)}
+                accessibilityRole="link"
+                accessibilityLabel="Instagram"
+              >
                 <Ionicons name="logo-instagram" size={22} color={socialIconColor} />
               </TouchableOpacity>
             )}
-            {spotlight.tiktokUrl && (
-              <TouchableOpacity style={[styles.socialButton, playroom && wr.card]} onPress={() => openLink(spotlight.tiktokUrl!)}>
+            {social.tiktok && (
+              <TouchableOpacity
+                style={[styles.socialButton, playroom && wr.card]}
+                onPress={() => openLink(social.tiktok!)}
+                accessibilityRole="link"
+                accessibilityLabel="TikTok"
+              >
                 <FontAwesome5 name="tiktok" size={20} color={socialIconColor} />
               </TouchableOpacity>
             )}
-            {spotlight.threadsUrl && (
+            {social.threads && (
               <TouchableOpacity
                 style={[styles.socialButton, playroom && wr.card]}
-                onPress={() => openLink(spotlight.threadsUrl!)}
+                onPress={() => openLink(social.threads!)}
                 accessibilityRole="link"
                 accessibilityLabel="Threads"
               >
                 <Ionicons name="logo-threads" size={21} color={socialIconColor} />
               </TouchableOpacity>
             )}
-            {spotlight.websiteUrl && (
-              <TouchableOpacity style={[styles.socialButton, playroom && wr.card]} onPress={() => openLink(spotlight.websiteUrl!)}>
+            {social.website && (
+              <TouchableOpacity
+                style={[styles.socialButton, playroom && wr.card]}
+                onPress={() => openLink(social.website!)}
+                accessibilityRole="link"
+                accessibilityLabel="Website"
+              >
                 <Ionicons name="globe-outline" size={22} color={socialIconColor} />
               </TouchableOpacity>
             )}
@@ -291,11 +329,11 @@ export default function SpotlightContent({ spotlight, indie: isIndie, playroom, 
       {hasPromo && (
         <View style={styles.bodySection}>
           <Text style={[styles.sectionTitle, styles.sectionTitleCentered, playroom && wr.eyebrow]}>Special Offer</Text>
-          {spotlight.promo!.label && (
-            <Text style={[styles.promoHeadline, playroom && wr.quote]}>{spotlight.promo!.label}</Text>
+          {hasText(spotlight.promo!.label) && (
+            <Text style={[styles.promoHeadline, playroom && wr.quote]}>{spotlight.promo!.label.trim()}</Text>
           )}
-          <PromoCode code={spotlight.promo!.code!} playroom={playroom} />
-          {spotlight.promo!.endDate && (
+          <PromoCode code={spotlight.promo!.code!.trim()} playroom={playroom} />
+          {hasText(spotlight.promo!.endDate) && (
             <Text style={[styles.promoEndDate, playroom && wr.body]}>Through {formatEndDate(spotlight.promo!.endDate)}</Text>
           )}
         </View>
@@ -333,8 +371,9 @@ const styles = StyleSheet.create({
   sectionTitle: { fontSize: 13, fontWeight: '400', letterSpacing: 1.6, textTransform: 'uppercase', color: '#7a6e62', marginBottom: 14 },
   sectionTitleCentered: { textAlign: 'center' },
   fill: { width: '100%', height: '100%' },
-  ownRow: { flexDirection: 'row', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#f0ede4', shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2 },
-  ownCover: { width: 96, aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden', backgroundColor: '#E6EAF0' },
+  ownRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, backgroundColor: '#fff', borderRadius: 16, padding: 12, marginBottom: 12, borderWidth: 1, borderColor: '#f0ede4', shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2 },
+  // White behind the cover, with a thin border so the box shows on a light card.
+  ownCover: { width: 96, height: 144, flexShrink: 0, borderRadius: 8, overflow: 'hidden', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: PR.cardBorder },
   ownText: { flex: 1, minWidth: 0 },
   ownWhen: { fontSize: 12, fontWeight: '700', color: '#B83255', marginBottom: 2 },
   ownTitle: { fontSize: 20, lineHeight: 24, fontFamily: 'Cormorant_700Bold_Italic', color: '#0F2A48' },
@@ -342,7 +381,7 @@ const styles = StyleSheet.create({
   afterOwn: { marginTop: 4 },
   scrollRow: { gap: 14, paddingBottom: 4 },
   smallBookCard: { width: 120, flexShrink: 0, backgroundColor: '#fff', borderRadius: 16, padding: 12, shadowColor: '#0F2A48', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.07, shadowRadius: 8, elevation: 2, borderWidth: 1, borderColor: '#f0ede4' },
-  smallBookCover: { width: '100%', height: 100, borderRadius: 8, overflow: 'hidden', backgroundColor: '#E6EAF0' },
+  smallBookCover: { width: '100%', aspectRatio: 2 / 3, borderRadius: 8, overflow: 'hidden', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: PR.cardBorder },
   smallBookTitle: { marginTop: 10, fontSize: 13, fontWeight: '400', color: '#0F2A48', lineHeight: 18 },
   smallBookAuthor: { fontSize: 11, color: '#6A5969', marginTop: 3, fontWeight: '300' },
   socialRow: { flexDirection: 'row', justifyContent: 'center', gap: 14 },
@@ -359,29 +398,27 @@ const styles = StyleSheet.create({
   promoCopyTextActive: { color: '#fff' },
 });
 
-// Text over the background photo gets a soft shadow so it stays readable.
-const shadow = { textShadowColor: 'rgba(20,4,10,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
-
-// PlayRoom months: the PlayRoom home's wine, champagne, rose gold and gold,
-// laid over the Classic styles above.
+// PlayRoom months: the rooms' colors (lib/playroomPage PR) over the Classic
+// styles above. Headings #1A1A2E, body #6A5550 and raspberry #B83255 all pass
+// AA on the linen page and on the warm-white cards.
 const wr = StyleSheet.create({
-  photoBg: { backgroundColor: '#5C1F33' },
-  heading: { ...shadow, color: CHAMPAGNE, fontFamily: FONT_TILE, fontStyle: 'normal' },
-  body: { ...shadow, color: CHAMPAGNE, fontFamily: FONT_BODY, fontWeight: 'normal' },
-  quote: { ...shadow, color: CHAMPAGNE, fontFamily: FONT_THEME, fontStyle: 'normal' },
-  eyebrow: { ...shadow, color: ROSE_GOLD, fontFamily: FONT_CAPS, fontWeight: 'normal' },
-  goldLine: { backgroundColor: GOLD, opacity: 0.9 },
-  card: { backgroundColor: TILE_FILL, borderColor: CARD_BORDER, shadowOpacity: 0, elevation: 0 },
-  cardTitle: { color: CHAMPAGNE, fontFamily: FONT_TILE },
-  cardBody: { color: CHAMPAGNE, opacity: 0.85, fontFamily: FONT_BODY, fontWeight: 'normal' },
-  factTitle: { color: ROSE_GOLD, fontFamily: FONT_TILE },
-  labelPill: { borderColor: ROSE_GOLD },
-  labelText: { color: ROSE_GOLD, fontFamily: FONT_BODY, fontWeight: 'normal' },
-  rose: { color: ROSE_GOLD },
-  onRose: { color: WINE },
-  promoContainer: { backgroundColor: TILE_FILL, borderWidth: 1, borderColor: CARD_BORDER },
-  promoCopyButton: { borderColor: ROSE_GOLD },
-  promoCopyButtonActive: { backgroundColor: ROSE_GOLD },
-  shareButton: { borderColor: ROSE_GOLD, backgroundColor: 'rgba(58,10,26,0.4)' },
-  shareText: { color: ROSE_GOLD, fontFamily: FONT_CAPS, fontWeight: 'normal', fontSize: 14, letterSpacing: 1 },
+  photoBg: { backgroundColor: PR.coverBg },
+  heading: { color: PR.heading },
+  body: { color: PR.body },
+  quote: { color: PR.body },
+  eyebrow: { color: PR.eyebrow },
+  goldLine: { backgroundColor: PR.cardBorder },
+  card: { backgroundColor: PR.card, borderColor: PR.cardBorder },
+  cardTitle: { color: PR.heading },
+  cardBody: { color: PR.body },
+  factTitle: { color: PR.eyebrow },
+  labelPill: { borderColor: PR.rose },
+  labelText: { color: PR.rose },
+  rose: { color: PR.rose },
+  onRose: { color: PR.onRose },
+  promoContainer: { backgroundColor: PR.card, borderWidth: 1, borderColor: PR.cardBorder },
+  promoCopyButton: { borderColor: PR.rose },
+  promoCopyButtonActive: { backgroundColor: PR.rose },
+  shareButton: { borderColor: PR.rose },
+  shareText: { color: PR.rose },
 });

@@ -19,10 +19,7 @@ import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../compon
 import FloatingBackButton from '../../../../components/FloatingBackButton';
 import SpotlightContent from '../../../../components/spotlight/SpotlightContent';
 import { tileLabel } from '../../../../components/playroom/tiles';
-import {
-  PLAYROOM_BACKGROUND_URL, WINE, CHAMPAGNE, ROSE_GOLD, GOLD, TILE_FILL, CARD_BORDER,
-  FONT_CAPS, FONT_TILE, FONT_BODY, FONT_THEME,
-} from '../../../../components/playroom/playroomStyle';
+import { PR } from '../../../../lib/playroomPage';
 
 // Beyond the Covers: the PlayRoom's Spotlight page (from its tile).
 // - Exactly one person featured (main plus Indie & Newbie): their full page
@@ -34,6 +31,8 @@ import {
 //   /cozy/home has answered: not from the cache, not after a failed load).
 //   Last month's page just hides empty sections.
 // "Who Are We Sleeping On?" is always last. month=previous → last month.
+// Looks like the other PlayRoom rooms (Newbies, Watch Me…): the wine room
+// header, then the linen page with warm-white cards (lib/playroomPage PR).
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
 const CACHE_KEY = 'bc_cozy_cache_v2';
@@ -54,14 +53,13 @@ export default function SpotlightScreen() {
   const { requireAccount } = useGuest();
   const params = useLocalSearchParams<{ month?: string }>();
   const monthKey = cozyMonthKey(params.month);
-  // Wine page: light status-bar icons.
+  // Light status-bar icons on the wine strip behind the status bar.
   useLightStatusBarWhileFocused();
 
   const [sections, setSections] = useState<SpotlightSections | null>(null);
   const [loading, setLoading] = useState(true);
   // True once /cozy/home answered for this page's month (not just the cache).
   const [freshLoaded, setFreshLoaded] = useState(false);
-  const [backgroundFailed, setBackgroundFailed] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,17 +108,6 @@ export default function SpotlightScreen() {
 
   return (
     <View style={styles.container}>
-      {!backgroundFailed && (
-        <Image
-          source={{ uri: PLAYROOM_BACKGROUND_URL }}
-          style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-          transition={250}
-          onError={() => setBackgroundFailed(true)}
-          accessible={false}
-        />
-      )}
       {/* Plum behind the status bar, pinned while the header scrolls away. */}
       <PlayRoomStatusStrip height={insets.top} />
       <FloatingBackButton tone="playroom" fallbackHref="/(tabs)/cozy" />
@@ -134,7 +121,7 @@ export default function SpotlightScreen() {
         />
 
         {loading && !sections ? (
-          <ActivityIndicator color={CHAMPAGNE} style={styles.spinner} />
+          <ActivityIndicator color={PR.rose} style={styles.spinner} />
         ) : only ? (
           <>
             <SpotlightContent spotlight={only.spotlight} indie={only.indie} playroom />
@@ -259,36 +246,47 @@ function AuthorCard({ spotlight, tags, width, onPress }: {
   );
 }
 
-// Text over the background photo gets a soft shadow so it stays readable.
-const shadow = { textShadowColor: 'rgba(20,4,10,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
+// The cards match the Newbies book cards: warm white, thin border, soft shadow.
+const cardBase = {
+  borderRadius: 16,
+  borderWidth: 1,
+  borderColor: PR.cardBorder,
+  backgroundColor: PR.card,
+  shadowColor: '#0F2A48',
+  shadowOffset: { width: 0, height: 2 },
+  shadowOpacity: 0.07,
+  shadowRadius: 8,
+  elevation: 2,
+} as const;
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: WINE },
+  container: { flex: 1, backgroundColor: PR.pageBg },
   spinner: { marginTop: spacing.xl },
 
   section: { paddingHorizontal: SIDE, marginTop: spacing.lg },
   sectionHead: { alignItems: 'center', marginBottom: spacing.md },
-  sectionTitle: { ...shadow, fontSize: 26, lineHeight: 32, color: CHAMPAGNE, fontFamily: FONT_TILE, textAlign: 'center' },
-  sectionLine: { width: '40%', height: StyleSheet.hairlineWidth * 2, backgroundColor: GOLD, opacity: 0.9, marginTop: 6 },
+  // Like the rooms' "I Saw This Movie and Thought of You".
+  sectionTitle: { fontSize: 22, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center' },
+  sectionLine: { width: '40%', height: StyleSheet.hairlineWidth * 2, backgroundColor: PR.cardBorder, marginTop: 6 },
 
   // A single card is centred, the same size as a pair.
   cardRow: { flexDirection: 'row', justifyContent: 'center', gap: CARD_GAP },
-  card: { borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL },
-  cardPhoto: { width: '100%', backgroundColor: '#5C1F33' },
+  card: { ...cardBase, overflow: 'hidden' },
+  cardPhoto: { width: '100%', backgroundColor: PR.coverBg, overflow: 'hidden', borderTopLeftRadius: 15, borderTopRightRadius: 15 },
   cardText: { paddingHorizontal: 10, paddingTop: 10, paddingBottom: 12, alignItems: 'center' },
   cardNameBox: { height: NAME_HEIGHT, justifyContent: 'center' },
-  cardName: { fontSize: 19, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_TILE, textAlign: 'center', includeFontPadding: false },
+  cardName: { fontSize: 19, lineHeight: 22, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center', includeFontPadding: false },
   cardTags: { height: TAGS_HEIGHT, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignContent: 'center', gap: 6, marginTop: 6 },
-  tag: { borderWidth: 1, borderColor: ROSE_GOLD, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  tagText: { fontSize: 10, letterSpacing: 1.5, textTransform: 'uppercase', color: ROSE_GOLD, fontFamily: FONT_BODY },
+  tag: { borderWidth: 1, borderColor: PR.rose, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
+  tagText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: PR.rose },
 
-  soonCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center', gap: spacing.sm },
-  soonText: { fontSize: 16, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_THEME, textAlign: 'center' },
+  soonCard: { ...cardBase, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center', gap: spacing.sm },
+  soonText: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center' },
 
   suggestSection: { marginTop: spacing.xl },
-  suggestCard: { borderRadius: 16, borderWidth: 1, borderColor: CARD_BORDER, backgroundColor: TILE_FILL, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
-  suggestTitle: { fontSize: 24, lineHeight: 30, color: CHAMPAGNE, fontFamily: FONT_TILE, textAlign: 'center' },
-  suggestBody: { fontSize: 16, lineHeight: 22, color: CHAMPAGNE, fontFamily: FONT_THEME, textAlign: 'center', marginTop: spacing.sm },
-  suggestButton: { marginTop: spacing.md, borderRadius: 999, backgroundColor: ROSE_GOLD, paddingHorizontal: 26, paddingVertical: 10 },
-  suggestButtonText: { fontSize: 15, letterSpacing: 1.5, color: WINE, fontFamily: FONT_CAPS },
+  suggestCard: { ...cardBase, paddingHorizontal: spacing.lg, paddingVertical: spacing.lg, alignItems: 'center' },
+  suggestTitle: { fontSize: 22, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center' },
+  suggestBody: { fontSize: 15, lineHeight: 22, fontStyle: 'italic', color: PR.body, textAlign: 'center', marginTop: spacing.sm },
+  suggestButton: { marginTop: spacing.md, borderRadius: 999, backgroundColor: PR.rose, paddingHorizontal: 26, paddingVertical: 10 },
+  suggestButtonText: { fontSize: 14, fontWeight: '700', letterSpacing: 0.6, color: PR.onRose },
 });

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, ScrollView, StyleSheet, ActivityIndicator } from 'react-native';
-import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as SecureStore from 'expo-secure-store';
@@ -8,23 +7,21 @@ import { apiGet } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
 import { spacing, colors } from '../../../../lib/theme';
 import { cozyMonthKey, setMonthThemes } from '../../../../lib/cozyLayout';
-import { usePlayroom } from '../../../../lib/playroomPage';
+import { PR, prStyles, usePlayroom } from '../../../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import { findSpotlight, type AuthorSpotlight, type IndieSpotlight, type SpotlightSections } from '../../../../lib/spotlights';
 import RoomHeader, { PlayRoomStatusStrip, ROOM_INTROS } from '../../../../components/playroom/RoomHeader';
 import FloatingBackButton from '../../../../components/FloatingBackButton';
 import { tileLabel } from '../../../../components/playroom/tiles';
 import SpotlightContent from '../../../../components/spotlight/SpotlightContent';
-import {
-  PLAYROOM_BACKGROUND_URL, WINE, CHAMPAGNE, CARD_BORDER, TILE_FILL, ROSE_GOLD, FONT_BODY,
-} from '../../../../components/playroom/playroomStyle';
 
 // One spotlight's page. With `id` (from the Beyond the Covers Spotlight page)
 // it shows that spotlight: this month's Author/Narrator Spotlight or one of
 // the Indie & Newbie Authors. With no id it shows the main spotlight, as the
 // Mind Behind the Magic card always has. The spotlight itself is
-// SpotlightContent, shared with the Beyond the Covers page. PlayRoom months use
-// the PlayRoom's wine look; Classic months look as before.
+// SpotlightContent, shared with the Beyond the Covers page. PlayRoom months look
+// like the other PlayRoom rooms: the wine room header, then the linen page
+// (lib/playroomPage PR). Classic months look as before.
 
 // Same key Cozy home writes (cozy/index.tsx) — read here for first paint.
 const CACHE_KEY = 'bc_cozy_cache_v2';
@@ -57,9 +54,8 @@ export default function AuthorDetailScreen() {
   const [isIndie, setIsIndie] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  const [backgroundFailed, setBackgroundFailed] = useState(false);
-  // Light status-bar icons on the wine PlayRoom page. Classic keeps the app's
-  // dark icons.
+  // PlayRoom: light status-bar icons on the wine strip (shown in every state).
+  // Classic keeps the app's dark icons.
   useLightStatusBarWhileFocused(playroom);
 
   useEffect(() => {
@@ -96,43 +92,31 @@ export default function AuthorDetailScreen() {
     load();
   }, [monthKey, id]);
 
-  // The PlayRoom background behind every state of the page.
-  const background = playroom && !backgroundFailed ? (
-    <Image
-      source={{ uri: PLAYROOM_BACKGROUND_URL }}
-      style={StyleSheet.absoluteFill}
-      contentFit="cover"
-      cachePolicy="memory-disk"
-      transition={250}
-      onError={() => setBackgroundFailed(true)}
-      accessible={false}
-    />
-  ) : null;
-
-  if (loading && !spotlight) {
+  // Loading and "not available": the linen page, with the wine strip behind
+  // the status bar so the light icons stay readable.
+  if ((loading && !spotlight) || error || !spotlight) {
+    const busy = loading && !spotlight;
     return (
-      <View style={[styles.container, playroom && wr.page, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center' }]}>
-        {background}
-        <ActivityIndicator color={playroom ? CHAMPAGNE : colors.primary} />
-      </View>
-    );
-  }
-
-  if (error || !spotlight) {
-    return (
-      <View style={[styles.container, playroom && wr.page, { paddingTop: insets.top, justifyContent: 'center', alignItems: 'center', paddingHorizontal: spacing.xl }]}>
-        {background}
-        <Text style={[styles.errorText, playroom && wr.body]}>Spotlight not available</Text>
-        <TouchableOpacity style={[styles.backButton, playroom && wr.outline]} onPress={() => router.back()}>
-          <Text style={[styles.backButtonText, playroom && wr.body]}>{backLabel}</Text>
-        </TouchableOpacity>
+      <View style={[styles.container, playroom && prStyles.page, !playroom && { paddingTop: insets.top }]}>
+        {playroom && <PlayRoomStatusStrip height={insets.top} />}
+        <View style={[styles.centered, !busy && { paddingHorizontal: spacing.xl }]}>
+          {busy ? (
+            <ActivityIndicator color={playroom ? PR.rose : colors.primary} />
+          ) : (
+            <>
+              <Text style={[styles.errorText, playroom && prStyles.body]}>Spotlight not available</Text>
+              <TouchableOpacity style={[styles.backButton, playroom && wr.outline]} onPress={() => router.back()}>
+                <Text style={[styles.backButtonText, playroom && prStyles.body]}>{backLabel}</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={[styles.container, playroom && wr.page]}>
-      {background}
+    <View style={[styles.container, playroom && prStyles.page]}>
       {/* PlayRoom: plum behind the status bar, pinned while the header scrolls away. */}
       {playroom && <PlayRoomStatusStrip height={insets.top} />}
       {/* Back stays on screen while the page scrolls (RoomHeader keeps its spot). */}
@@ -156,20 +140,20 @@ export default function AuthorDetailScreen() {
         <View style={styles.bodySection}>
           <TouchableOpacity
             activeOpacity={0.85}
-            style={[styles.submitCard, playroom && wr.card]}
+            style={[styles.submitCard, playroom && prStyles.card]}
             onPress={() => { if (!requireAccount('submission', { source: 'submissions' })) router.push('/submissions/author' as never); }}
           >
-            <Text style={[styles.submitCardBody, playroom && wr.cardBody]}>
+            <Text style={[styles.submitCardBody, playroom && prStyles.body]}>
               Know an author or narrator we should spotlight?
             </Text>
-            <Text style={[styles.submitCardCta, playroom && wr.labelText]}>Tell us →</Text>
+            <Text style={[styles.submitCardCta, playroom && prStyles.eyebrow]}>Tell us →</Text>
           </TouchableOpacity>
         </View>
 
         {/* BACK */}
         <View style={styles.bodySection}>
           <TouchableOpacity style={[styles.backButton, playroom && wr.outline]} onPress={() => router.back()}>
-            <Text style={[styles.backButtonText, playroom && wr.body]}>{backLabel}</Text>
+            <Text style={[styles.backButtonText, playroom && prStyles.body]}>{backLabel}</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -179,6 +163,7 @@ export default function AuthorDetailScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F1F4F8' },
+  centered: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   bodySection: { paddingHorizontal: spacing.lg, marginTop: spacing.lg },
   backButton: { alignSelf: 'center', borderWidth: 1, borderColor: '#ddd4c8', borderRadius: 20, paddingHorizontal: 18, paddingVertical: 10, marginTop: spacing.md },
   backButtonText: { fontSize: 12, fontWeight: '400', color: '#9c8f7e', letterSpacing: 0.4 },
@@ -214,15 +199,7 @@ const styles = StyleSheet.create({
   },
 });
 
-// Text over the background photo gets a soft shadow so it stays readable.
-const shadow = { textShadowColor: 'rgba(20,4,10,0.6)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 6 } as const;
-
-// PlayRoom months: wine, champagne and rose gold over the Classic styles above.
+// PlayRoom months: the back button's outline in the rooms' border color.
 const wr = StyleSheet.create({
-  page: { backgroundColor: WINE },
-  body: { ...shadow, color: CHAMPAGNE, fontFamily: FONT_BODY, fontWeight: 'normal' },
-  card: { backgroundColor: TILE_FILL, borderColor: CARD_BORDER, shadowOpacity: 0, elevation: 0 },
-  cardBody: { color: CHAMPAGNE, opacity: 0.85, fontFamily: FONT_BODY, fontWeight: 'normal' },
-  outline: { borderColor: CARD_BORDER, backgroundColor: 'rgba(58,10,26,0.4)' },
-  labelText: { color: ROSE_GOLD, fontFamily: FONT_BODY, fontWeight: 'normal' },
+  outline: { borderColor: PR.cardBorder },
 });

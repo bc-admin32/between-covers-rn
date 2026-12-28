@@ -15,6 +15,9 @@ export type AuthorSpotlight = {
   name: string;
   role: 'author' | 'narrator';
   headshotUrl: string;
+  // The wide (4:3) crop for the app's photo; null for photos saved before it
+  // existed (then headshotUrl shows, lined up toward the top).
+  headshotWideUrl?: string | null;
   quoteShort: string;
   quoteFull: string;
   quoteSource: string | null;
