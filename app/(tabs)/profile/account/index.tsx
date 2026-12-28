@@ -12,20 +12,15 @@ import { PF } from '../../../../lib/profileTheme';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { apiGet, apiPatch, apiPost } from '../../../../lib/api';
+import { apiGet, apiPatch, apiPost, ApiError } from '../../../../lib/api';
+import {
+  COUNTRIES, phoneTimeZone, zoneForCountry, zoneLabel, zonesFor, type Country,
+} from '../../../../lib/countryTimeZones';
 import { signOut } from '../../../../lib/signout';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { ChurnFeedbackModal } from '../../../../components/ChurnFeedbackModal';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as SecureStore from 'expo-secure-store';
-
-type Country = 'US' | 'CA' | 'GB' | 'AU';
-const COUNTRIES: readonly { value: Country; label: string }[] = [
-  { value: 'US', label: '🇺🇸 United States' },
-  { value: 'CA', label: '🇨🇦 Canada' },
-  { value: 'GB', label: '🇬🇧 United Kingdom' },
-  { value: 'AU', label: '🇦🇺 Australia' },
-];
 
 // My Escape: the Home background. "Monthly theme" (escapeMode THEME, the
 // default when missing; the server shows that month's theme image) or
@@ -42,6 +37,18 @@ const ESCAPES = [
   { value: 'CAFE', label: 'At a café' },
   { value: 'BED', label: 'Snuggled in bed' },
 ] as const;
+
+// Saves one part of the form. A 400/422 means the server won't take the value,
+// so trying again won't help; anything else might be the connection.
+type SaveResult = 'saved' | 'rejected' | 'failed';
+async function savePart(fields: Record<string, unknown>): Promise<SaveResult> {
+  try {
+    await apiPatch('/profile', fields);
+    return 'saved';
+  } catch (err) {
+    return err instanceof ApiError && (err.status === 400 || err.status === 422) ? 'rejected' : 'failed';
+  }
+}
 
 // The store this copy of the app bills through, for the Delete note.
 function subscriptionStore(): { name: string; url: string } {
@@ -87,7 +94,7 @@ export default function AccountSettingsScreen() {
   const [displayName, setDisplayName] = useState('');
   const [birthdate, setBirthdate] = useState('');
   const [email, setEmail] = useState('');
-  const [timeZone, setTimeZone] = useState('America/Chicago');
+  const [timeZone, setTimeZone] = useState(() => phoneTimeZone() ?? '');
   const [timeZoneMode, setTimeZoneMode] = useState<'AUTO' | 'MANUAL'>('AUTO');
   const [country, setCountry] = useState<Country>('US');
   const [countryMenuOpen, setCountryMenuOpen] = useState(false);
@@ -96,6 +103,7 @@ export default function AccountSettingsScreen() {
   const [savingNotifications, setSavingNotifications] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [notifStatus, setNotifStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   // Reply pushes (lounge_reply). Independent of notificationsEnabled, which
   // the backend doesn't apply to replies. Defaults on.
@@ -128,7 +136,8 @@ export default function AccountSettingsScreen() {
         setDisplayName(data.displayName ?? '');
         setEmail(data.email ?? '');
         setBirthdate(data.birthdate ?? '');
-        setTimeZone(data.timeZone ?? 'America/Chicago');
+        // Nothing saved: the phone's zone.
+        setTimeZone(data.timeZone || (phoneTimeZone() ?? ''));
         setTimeZoneMode(data.timeZoneMode ?? 'AUTO');
         setCountry(data.country ?? 'US');
         setNotificationsEnabled(data.notificationsEnabled ?? false);
@@ -208,23 +217,56 @@ export default function AccountSettingsScreen() {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
     setSaving(true);
     setSaveStatus('saving');
-    try {
-      await apiPatch('/profile', {
-        displayName,
-        birthdate: birthdate.length === 5 ? birthdate : undefined,
-        timeZone,
-        timeZoneMode,
-        country,
-      });
+    setSaveError(null);
+    // Automatic follows the phone, wherever it is now.
+    const zone = timeZoneMode === 'AUTO' ? phoneTimeZone() ?? timeZone : timeZone;
+    if (zone !== timeZone) setTimeZone(zone);
+
+    // Saved in parts, one after another, so a country or time zone the server
+    // won't take can't stop the rest from saving. The form keeps every choice.
+    const parts: { name: string; result: SaveResult }[] = [];
+    const save = async (name: string, fields: Record<string, unknown>) => {
+      parts.push({ name, result: await savePart(fields) });
+    };
+    await save('name and birthday', {
+      displayName,
+      birthdate: birthdate.length === 5 ? birthdate : undefined,
+    });
+    await save('country', { country });
+    await save('time zone', { timeZone: zone || undefined, timeZoneMode });
+    setSaving(false);
+
+    const names = (list: typeof parts) => list.map((p) => p.name).join(' or ');
+    const rejected = parts.filter((p) => p.result === 'rejected');
+    const failed = parts.filter((p) => p.result === 'failed');
+    if (!rejected.length && !failed.length) {
       setSaveStatus('saved');
-      setTimeout(() => setSaveStatus('idle'), 2000);
-    } catch {
-      setSaveStatus('error');
-      setTimeout(() => setSaveStatus('idle'), 3000);
-    } finally {
-      setSaving(false);
+      setTimeout(() => setSaveStatus((s) => (s === 'saved' ? 'idle' : s)), 2000);
+      return;
     }
+    // Stays up until the next save, so there's time to read it.
+    const lines: string[] = [];
+    if (rejected.length) lines.push(`We couldn't accept your ${names(rejected)}. Please choose or enter something else.`);
+    if (failed.length) lines.push(`We couldn't save your ${names(failed)} just now. Please try again.`);
+    if (parts.some((p) => p.result === 'saved')) lines.push('Your other changes were saved.');
+    setSaveError(lines.join(' '));
+    setSaveStatus('error');
   };
+
+  // By hand, the zone goes with the country; Automatic keeps the phone's.
+  const pickCountry = (next: Country) => {
+    setCountry(next);
+    if (timeZoneMode === 'MANUAL') setTimeZone(zoneForCountry(next, timeZone));
+  };
+
+  // The country's zones, plus the current one while it isn't among them (a
+  // zone saved before this list, say), so it's never hidden or lost.
+  const countryZones = zonesFor(country);
+  const zoneOptions = !timeZone || countryZones.some((z) => z.value === timeZone)
+    ? countryZones
+    : [{ value: timeZone, label: zoneLabel(timeZone) }, ...countryZones];
+  // A saved country this version doesn't list shows as its code.
+  const countryLabel = COUNTRIES.find((c) => c.value === country)?.label ?? country;
 
   useEffect(() => {
     if (params.section !== 'escape' || contentY == null || escapeY == null) return;
@@ -434,9 +476,9 @@ export default function AccountSettingsScreen() {
                 onPress={() => setCountryMenuOpen(true)}
                 disabled={loadFailed}
                 accessibilityRole="button"
-                accessibilityLabel={`Country: ${COUNTRIES.find((c) => c.value === country)?.label ?? ''}. Tap to change`}
+                accessibilityLabel={`Country: ${countryLabel}. Tap to change`}
               >
-                <Text style={styles.selectText}>{COUNTRIES.find((c) => c.value === country)?.label}</Text>
+                <Text style={styles.selectText}>{countryLabel}</Text>
                 <CaretDown size={16} color={PF.icon} />
               </TouchableOpacity>
             </Field>
@@ -448,7 +490,7 @@ export default function AccountSettingsScreen() {
               <Text style={styles.saveButtonText}>{saving ? 'Saving…' : 'Save Changes'}</Text>
             </TouchableOpacity>
             {saveStatus === 'saved' && <Text style={[styles.notifStatusText, { color: PF.success, textAlign: 'center' }]}>Saved ✓</Text>}
-            {saveStatus === 'error' && <Text style={[styles.notifStatusText, { color: PF.accent, textAlign: 'center' }]}>Failed to save — try again</Text>}
+            {saveStatus === 'error' && saveError && <Text accessibilityRole="alert" style={[styles.saveError, { color: PF.accent }]}>{saveError}</Text>}
           </SectionCard>
 
           {/* MY ESCAPE */}
@@ -502,10 +544,7 @@ export default function AccountSettingsScreen() {
                 value={timeZoneMode === 'AUTO'}
                 onValueChange={(v) => {
                   setTimeZoneMode(v ? 'AUTO' : 'MANUAL');
-                  if (v) {
-                    const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                    setTimeZone(detected);
-                  }
+                  setTimeZone(v ? phoneTimeZone() ?? timeZone : zoneForCountry(country, timeZone));
                 }}
                 trackColor={{ false: PF.switchOff, true: PF.accent }}
                 thumbColor="#fff"
@@ -515,14 +554,7 @@ export default function AccountSettingsScreen() {
             {timeZoneMode === 'MANUAL' && (
             <Field label="Select Time Zone">
               <View style={styles.tzOptions}>
-                {[
-                  { value: 'America/New_York', label: 'Eastern (US)' },
-                  { value: 'America/Chicago', label: 'Central (US)' },
-                  { value: 'America/Denver', label: 'Mountain (US)' },
-                  { value: 'America/Los_Angeles', label: 'Pacific (US)' },
-                  { value: 'Europe/London', label: 'UK' },
-                  { value: 'Australia/Sydney', label: 'Australia' },
-                ].map((tz) => (
+                {zoneOptions.map((tz) => (
                   <TouchableOpacity
                     key={tz.value}
                     style={[styles.tzOption, timeZone === tz.value && styles.tzOptionSelected]}
@@ -637,7 +669,7 @@ export default function AccountSettingsScreen() {
         title="Country"
         options={COUNTRIES}
         selected={country}
-        onSelect={setCountry}
+        onSelect={pickCountry}
         onClose={() => setCountryMenuOpen(false)}
       />
 
@@ -693,6 +725,7 @@ const styles = StyleSheet.create({
   toggleRowSpaced: { marginTop: spacing.md },
   toggleLabel: { fontSize: 13, color: PF.text },
   notifStatusText: { fontSize: 11, color: PF.label, marginTop: 2 },
+  saveError: { fontSize: 13, lineHeight: 18, marginTop: 2, textAlign: 'center' },
   tzOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   tzOption: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20, borderWidth: 1, borderColor: PF.inputBorder, backgroundColor: '#FFFFFF' },
   tzOptionSelected: { backgroundColor: PF.accent, borderColor: PF.accent },

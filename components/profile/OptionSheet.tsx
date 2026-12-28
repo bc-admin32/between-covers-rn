@@ -1,4 +1,4 @@
-import { Modal, Pressable, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Modal, Pressable, ScrollView, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check } from '../icons';
 import { PF } from '../../lib/profileTheme';
@@ -29,6 +29,7 @@ export default function OptionSheet<T extends string>({
       <View style={[styles.sheet, { paddingBottom: insets.bottom + spacingBottom }]}>
         <View style={styles.handle} />
         <Text style={styles.title}>{title}</Text>
+        <ScrollView style={styles.list} bounces={false}>
         {options.map((o) => {
           const active = o.value === selected;
           return (
@@ -44,6 +45,7 @@ export default function OptionSheet<T extends string>({
             </TouchableOpacity>
           );
         })}
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -53,9 +55,10 @@ const spacingBottom = 12;
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(15,42,72,0.4)' },
-  sheet: { backgroundColor: PF.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24 },
+  sheet: { maxHeight: '80%', backgroundColor: PF.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 24 },
   handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: PF.inputBorder, alignSelf: 'center', marginTop: 12, marginBottom: 12 },
   title: { fontSize: 10, fontWeight: '700', letterSpacing: 1.6, textTransform: 'uppercase', color: PF.label, marginBottom: 4 },
+  list: { flexGrow: 0, flexShrink: 1 },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 48, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: PF.border },
   rowText: { fontSize: 15, color: PF.text },
   rowTextActive: { color: PF.accent, fontWeight: '600' },

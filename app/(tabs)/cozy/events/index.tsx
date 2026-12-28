@@ -7,6 +7,7 @@ import { Image } from 'expo-image';
 import { CaretLeft } from '../../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { monthEvents } from '../../../../lib/cozyEvents';
+import { parseLocalDate } from '../../../../lib/dateUtils';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet, apiPost, hasSession } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
@@ -75,9 +76,9 @@ async function fetchGuestStatus(): Promise<EventStatus> {
 
 function formatEventDate(dateStr?: string): string {
   if (!dateStr) return '';
-  const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', {
-    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+  // A calendar day, the same everywhere: no time zone shift.
+  return parseLocalDate(dateStr).toLocaleDateString('en-US', {
+    weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
   });
 }
 
