@@ -49,19 +49,20 @@ export default function LinesChapterScreen() {
   const [editing, setEditing] = useState<LinesNote | null>(null);
   // A reaction waiting on the community terms.
   const [pendingReaction, setPendingReaction] = useState<{ note: LinesNote; emoji: string } | null>(null);
-  // Suspended, or locked again, found out by an action rather than a load.
+  // Suspended, locked again or turned off, found out by an action rather than a load.
   const [stopped, setStopped] = useState<LinesErrorKind | null>(null);
   const reacting = useRef(new Set<string>());
 
   const label = (lines?.enabled && chapterLabel(lines.chapters, chapterId)) || 'Chapter notes';
   const bookTitle = lines?.enabled ? lines.book.title : 'Between the Lines';
-  const wall = stopped ?? (error === 'suspended' || error === 'locked' || error === 'signedOut' ? error : null);
+  const wall = stopped ?? (error === 'suspended' || error === 'locked' || error === 'signedOut' || error === 'off' ? error : null);
 
   const onFail = useCallback((err: unknown, fallback: string) => {
     const kind = linesErrorKind(err);
-    if (kind === 'suspended' || kind === 'locked') setStopped(kind);
+    if (kind === 'suspended' || kind === 'locked' || kind === 'off') setStopped(kind);
+    else if (kind === 'changed') { reload(); showToast('That note just changed. Here is the latest.'); }
     else showToast(apiErrorMessage(err, fallback));
-  }, [showToast]);
+  }, [reload, showToast]);
 
   const sendReaction = useCallback(async (note: LinesNote, emoji: string) => {
     if (reacting.current.has(note.noteId)) return;
@@ -131,6 +132,8 @@ export default function LinesChapterScreen() {
         action={{ label: 'Back to the chapters', onPress: () => router.replace(`/lines?workId=${encodeURIComponent(workId)}` as any) }}
       />
     );
+  } else if (wall === 'off') {
+    empty = <LinesMessage title="Nothing here right now." body="Between the Lines isn't open for this book. Check back with the next Book of the Month." />;
   } else if (wall === 'signedOut') {
     empty = (
       <LinesMessage

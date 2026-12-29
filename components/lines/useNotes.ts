@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getNotes, linesErrorKind, mergeNotes, type LinesErrorKind, type LinesNote, type LinesTab,
+  addNewNote, getNotes, linesErrorKind, mergeNotes, type LinesErrorKind, type LinesNote, type LinesTab,
 } from '../../lib/lines';
 
 type TabState = {
@@ -65,9 +65,9 @@ export function useNotes(workId: string, chapterId: string, tab: LinesTab) {
     if (nextKey && !busy.current[tab]) fetchFrom(tab, nextKey);
   }, [fetchFrom, nextKey, tab]);
 
-  // Her new note, first in its tab. A tab not opened yet loads it itself.
+  // Her new note, at the top of its tab. A tab not opened yet loads it itself.
   const add = useCallback((t: LinesTab, note: LinesNote) => {
-    patch(t, (s) => (s.loaded ? { ...s, notes: [note, ...s.notes.filter((n) => n.noteId !== note.noteId)] } : s));
+    patch(t, (s) => (s.loaded ? { ...s, notes: addNewNote(s.notes, note) } : s));
   }, [patch]);
 
   const update = useCallback((noteId: string, change: (n: LinesNote) => LinesNote) => {

@@ -11,7 +11,8 @@ import { hasAcceptedTerms, TERMS_TITLE, TermsStep } from './CommunityTerms';
 import { InlineError, LinesButton, LinesSheet, RadioRow, ui } from './LinesUI';
 
 // Tapped Out: the chapter she stopped at, why, and a note if she likes. The
-// server unlocks through that chapter and marks the book DNF.
+// server unlocks through that chapter and, if the book is in her library, marks
+// it DNF.
 export default function TapOutSheet({ visible, lines, onClose, onSaved }: {
   visible: boolean; lines: LinesOn; onClose: () => void; onSaved: () => void;
 }) {
@@ -107,8 +108,8 @@ export default function TapOutSheet({ visible, lines, onClose, onSaved }: {
 
       <Text style={ui.hint}>
         Readers who have reached {label ?? 'that chapter'} will see your name, reason and note. This unlocks the notes
-        up to {label ?? 'that chapter'}, spoilers included, and marks the book Did Not Finish in your library. You can
-        undo it any time.
+        up to {label ?? 'that chapter'}, spoilers included. If the book is in your library, it's marked Did Not Finish. You
+        can undo it any time.
       </Text>
       <InlineError text={error} />
       <LinesButton label="Tap out" onPress={() => save()} disabled={!label || !reason} busy={saving} />

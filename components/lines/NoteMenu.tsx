@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { blockMember, deleteNote, hideNote, reportNote, type LinesNote } from '../../lib/lines';
+import { blockMember, deleteNote, hideNote, linesErrorKind, reportNote, type LinesNote } from '../../lib/lines';
 import { PR } from '../../lib/playroomPage';
 import { spacing } from '../../lib/theme';
+import { deleteTapOutNote } from '../../lib/linesStore';
 import { FORMER_MEMBER_ID } from '../lounge/formerMember';
 import { InlineError, LinesButton, LinesSheet, RadioRow, ui } from './LinesUI';
 
 // The ··· menu on a note, in the Lounge PostMenu's style. Your own: Edit
 // (while the server allows it) and Delete. Someone else's: Report, Hide and
-// Block. Iris's: Report only. Your Tapped Out note has no menu; picking the
-// book back up removes it.
+// Block. Iris's: Report only. Deleting your Tapped Out note picks the book
+// back up.
 
 const REPORT_REASONS = [
   { value: 'harassment', label: 'Harassment' },
@@ -41,7 +42,6 @@ export default function NoteMenu({ workId, note, onEdit, onRemove, onToast, onFa
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  if (note.isOwn && note.kind === 'tappedOut') return null;
   const name = note.displayName ?? 'this reader';
 
   const run = async (action: () => Promise<void>, isGone: (n: LinesNote) => boolean, done: string, failed: string) => {
@@ -55,11 +55,14 @@ export default function NoteMenu({ workId, note, onEdit, onRemove, onToast, onFa
   };
   const isThis = (n: LinesNote) => n.noteId === note.noteId;
 
-  const confirmDelete = () => Alert.alert('Delete this note?', "This can't be undone.", [
+  const isTapOut = note.kind === 'tappedOut';
+  const confirmDelete = () => Alert.alert('Delete this note?', isTapOut
+    ? "This also picks the book back up. You'll no longer be tapped out."
+    : "This can't be undone.", [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Delete', style: 'destructive',
-      onPress: () => run(() => deleteNote(workId, note), isThis, 'Note deleted.', "Couldn't delete this note. Please try again."),
+      onPress: () => run(() => (isTapOut ? deleteTapOutNote(workId, note) : deleteNote(workId, note)), isThis, isTapOut ? "Note deleted. You've picked the book back up." : 'Note deleted.', "Couldn't delete this note. Please try again."),
     },
   ]);
 
@@ -72,7 +75,7 @@ export default function NoteMenu({ workId, note, onEdit, onRemove, onToast, onFa
 
   const items: Item[] = [];
   if (note.isOwn) {
-    if (note.canEdit) items.push({ label: 'Edit note', onPress: () => onEdit(note) });
+    if (note.canEdit && !isTapOut) items.push({ label: 'Edit note', onPress: () => onEdit(note) });
     items.push({ label: 'Delete note', onPress: confirmDelete, danger: true });
   } else {
     items.push({ label: '🚩  Report note', onPress: () => setReportOpen(true) });
@@ -96,7 +99,13 @@ export default function NoteMenu({ workId, note, onEdit, onRemove, onToast, onFa
       setReason(null);
       setDetails('');
       onToast('Report submitted. Thank you.');
-    } catch {
+    } catch (err) {
+      const kind = linesErrorKind(err);
+      if (kind === 'suspended' || kind === 'locked' || kind === 'off' || kind === 'changed') {
+        setReportOpen(false);
+        onFail(err, "Couldn't send your report. Please try again.");
+        return;
+      }
       setError("Couldn't send your report. Please try again.");
     } finally {
       setSending(false);

@@ -23,13 +23,16 @@ export const LINES_SAMPLE_ON = sample !== null;
 // ── Errors ─────────────────────────────────────────────────────────────────
 // 403 alone isn't enough: API Gateway also answers 403 for a missing route.
 
-export type LinesErrorKind = 'locked' | 'suspended' | 'signedOut' | 'tryAgain';
+// off: switched off or not set up. changed: the note changed since it loaded.
+export type LinesErrorKind = 'locked' | 'suspended' | 'signedOut' | 'off' | 'changed' | 'tryAgain';
 
 export function linesErrorKind(err: unknown): LinesErrorKind {
   if (!(err instanceof ApiError)) return 'tryAgain';
   const code = err.body?.code;
   if (code === 'CHAPTER_LOCKED') return 'locked';
   if (code === 'SUSPENDED') return 'suspended';
+  if (code === 'NOT_AVAILABLE') return 'off';
+  if (err.status === 409) return 'changed';
   return err.status === 401 ? 'signedOut' : 'tryAgain';
 }
 

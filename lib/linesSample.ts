@@ -16,7 +16,7 @@ import { TAP_OUT_REASONS, toggleReaction, type LinesNote, type LinesTab, type Ta
 //   try again   write a note containing "busy" (the 503)
 const SCENARIO: 'normal' | 'suspended' | 'off' | 'error' = 'normal';
 
-const PAGE = 20;
+const PAGE = 30;
 const DELAY_MS = 450;
 const EDIT_WINDOW_MS = 30 * 60 * 1000;
 const ME = 'sample-me';
@@ -115,10 +115,11 @@ export async function getNotes(chapterId: string, tab: LinesTab, lastKey: string
   await begin();
   checkOpen(chapterId);
   if (chapterId === 'c-4') throw fail(500, {});
-  const kinds = { everyone: ['community', 'tappedOut'], mine: ['private'], iris: ['iris'] }[tab];
+  const kinds = { everyone: ['iris', 'community', 'tappedOut'], mine: ['private'], iris: ['iris'] }[tab];
   const list = notes
     .filter((n) => n.chapterId === chapterId && kinds.includes(n.kind))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    // Iris's first, then newest first.
+    .sort((a, b) => Number(b.kind === 'iris') - Number(a.kind === 'iris') || b.createdAt.localeCompare(a.createdAt));
   const from = lastKey ? Number(lastKey) : 0;
   return { notes: list.slice(from, from + PAGE).map(view), nextKey: from + PAGE < list.length ? String(from + PAGE) : null };
 }
@@ -180,6 +181,8 @@ export async function noteAction(noteId: string, action: string, extra: Record<s
       return { result: added ? 'added' : 'removed', note: save({ ...note, reactions }) };
     }
     case 'delete':
+      if (note.kind === 'tappedOut') tapped = null;
+      // falls through
     case 'hide':
       notes = notes.filter((n) => n.noteId !== noteId);
       return { result: action === 'hide' ? 'hidden' : 'deleted' };

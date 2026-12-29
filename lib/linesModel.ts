@@ -170,6 +170,14 @@ export function toggleReaction(reactions: readonly LinesReaction[], emoji: strin
     .filter((r) => r.count > 0);
 }
 
+// Her new note in a list the server sends newest first. Iris's notes lead
+// Everyone, so it goes just after them.
+export function addNewNote(notes: readonly LinesNote[], note: LinesNote): LinesNote[] {
+  const rest = notes.filter((n) => n.noteId !== note.noteId);
+  const at = rest.findIndex((n) => n.kind !== 'iris');
+  return at < 0 ? [...rest, note] : [...rest.slice(0, at), note, ...rest.slice(at)];
+}
+
 export function mergeNotes(prev: readonly LinesNote[], incoming: readonly LinesNote[]): LinesNote[] {
   const seen = new Set(prev.map((n) => n.noteId));
   return [...prev, ...incoming.filter((n) => !seen.has(n.noteId))];

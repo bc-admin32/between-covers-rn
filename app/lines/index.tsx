@@ -10,8 +10,8 @@ import { LinesButton, LinesMessage, LinesSuspended, useLinesToast, ui } from '..
 import PlaceSheet, { confirmJump } from '../../components/lines/PlaceSheet';
 import TapOutSheet from '../../components/lines/TapOutSheet';
 import RoomHeader, { PlayRoomStatusStrip } from '../../components/playroom/RoomHeader';
-import { asksBeforeJump, chapterCountLine, chapterLabel, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
-import { savePlace, saveUndoTapOut, useLines } from '../../lib/linesStore';
+import { asksBeforeJump, chapterCountLine, chapterLabel, linesErrorKind, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
+import { reloadLines, savePlace, saveUndoTapOut, useLines } from '../../lib/linesStore';
 import { PR } from '../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
 import { radius, spacing } from '../../lib/theme';
@@ -74,7 +74,10 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
     try {
       await action();
       done();
-    } catch {
+    } catch (err) {
+      // Turned off, or suspended, since this loaded: show that instead.
+      const kind = linesErrorKind(err);
+      if (kind !== 'tryAgain') reloadLines(book.workId);
       onToast("That didn't go through. Please try again.");
     } finally {
       setBusy(false);
@@ -177,7 +180,7 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
         visible={tapOutOpen}
         lines={lines}
         onClose={() => setTapOutOpen(false)}
-        onSaved={() => { setTapOutOpen(false); onToast('Tapped out. Your library is updated.'); }}
+        onSaved={() => { setTapOutOpen(false); onToast("You've tapped out. No hard feelings."); }}
       />
     </>
   );

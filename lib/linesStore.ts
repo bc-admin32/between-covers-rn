@@ -1,8 +1,8 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
-  getLines, linesErrorKind, setProgress, tapOut, undoTapOut,
-  type Lines, type LinesErrorKind, type Rejected, type TapOutReason,
+  deleteNote, getLines, linesErrorKind, setProgress, tapOut, undoTapOut,
+  type Lines, type LinesErrorKind, type LinesNote, type Rejected, type TapOutReason,
 } from './lines';
 
 // The reader's chapters and place, one copy per book, shared by the entry
@@ -36,7 +36,10 @@ async function load(workId: string): Promise<void> {
   try {
     next = { lines: await getLines(workId), error: null };
   } catch (err) {
-    next = { lines: kept.get(workId)?.lines ?? null, error: linesErrorKind(err) };
+    const error = linesErrorKind(err);
+    next = error === 'off'
+      ? { lines: { enabled: false }, error: null }
+      : { lines: kept.get(workId)?.lines ?? null, error };
   }
   if (gen === generation) apply(workId, next, at);
 }
@@ -68,6 +71,16 @@ export async function saveUndoTapOut(workId: string): Promise<void> {
   libraryChanged.add(workId);
   applySaved(workId, gen, lines);
 }
+
+// Deleting her Tapped Out note is the same as undoing it.
+export async function deleteTapOutNote(workId: string, note: LinesNote): Promise<void> {
+  await deleteNote(workId, note);
+  libraryChanged.add(workId);
+  await load(workId);
+}
+
+// Read again after a change made elsewhere (e.g. the feature was turned off).
+export const reloadLines = load;
 
 // True once after the book's library status changed here.
 export function takeLibraryChange(workId: string): boolean {

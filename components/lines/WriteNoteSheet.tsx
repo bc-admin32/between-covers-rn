@@ -14,6 +14,8 @@ function errorText(err: unknown): string {
   switch (linesErrorKind(err)) {
     case 'suspended': return "Your access to community spaces is paused, so this can't be saved right now.";
     case 'locked': return 'This chapter is locked again. Move your place forward to write here.';
+    case 'off': return "Between the Lines isn't open for this book right now. What you wrote is still here.";
+    case 'changed': return 'This note changed a moment ago. Close this, pull down to refresh, then try again.';
     case 'signedOut': return 'Please sign in again to save this.';
     default: return apiErrorMessage(err, TRY_AGAIN);
   }
