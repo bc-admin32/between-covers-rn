@@ -148,8 +148,25 @@ function pickTheme(m: unknown): MonthTheme | undefined {
   };
 }
 
+// The live month's Book of the Month, from the same responses. An answer that
+// leaves the field out keeps the last one known.
+let bookOfMonthId: string | null = null;
+
+function pickBookOfMonth(active: unknown): string | null | undefined {
+  const sections = (active as { sections?: unknown } | null | undefined)?.sections;
+  if (!sections || typeof sections !== 'object' || !('bookOfMonth' in sections)) return undefined;
+  const id = (sections.bookOfMonth as { workId?: unknown } | null)?.workId;
+  return typeof id === 'string' && id ? id : null;
+}
+
+export function useBookOfMonthId(): string | null {
+  return useSyncExternalStore(subscribeThemes, () => bookOfMonthId);
+}
+
 export function setMonthThemes(res: unknown): void {
   const r = (res ?? {}) as { active?: unknown; previous?: unknown };
+  const bookId = pickBookOfMonth(r.active);
+  if (bookId !== undefined) bookOfMonthId = bookId;
   monthThemes = {
     active: pickTheme(r.active) ?? monthThemes.active,
     previous: pickTheme(r.previous) ?? monthThemes.previous,

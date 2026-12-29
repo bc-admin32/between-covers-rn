@@ -74,6 +74,11 @@ export async function signOut(opts: { force?: boolean } = {}): Promise<void> {
     // next API fetch anyway. SecureStore-backed caches are already cleared
     // above, which is the actual privacy boundary.
   }
+  // Between the Lines: her chapters and place (memory only).
+  try {
+    const { resetLinesStore } = await import('./linesStore');
+    resetLinesStore();
+  } catch {}
   // Watch Me's saved /cozy/home copy (memory + AsyncStorage).
   try {
     const { resetCozyFullCache } = await import('./cozyFull');
