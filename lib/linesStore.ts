@@ -96,8 +96,7 @@ export function resetLinesStore(): void {
   listeners.forEach((l) => l());
 }
 
-// Pillow Talk links here twice, and both links ask as the screen gains focus.
-// One request is enough for the two of them.
+// Two places on one screen can ask as it gains focus. One request is enough.
 const SAME_FOCUS_MS = 1000;
 const lastFocusLoad = new Map<string, number>();
 

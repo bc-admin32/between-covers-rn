@@ -81,6 +81,7 @@ export default function RoomHeader({
   irisFrom,
   right,
   topPinned = false,
+  below,
   style,
 }: {
   name: string;
@@ -99,6 +100,8 @@ export default function RoomHeader({
   right?: ReactNode;
   // true: the page renders RoomPinnedTop itself, so this starts at the name.
   topPinned?: boolean;
+  // Under the intro (Between the Lines' How It Works).
+  below?: ReactNode;
   // Lets a page cancel its scroll padding so the band runs edge to edge.
   style?: StyleProp<ViewStyle>;
 }) {
@@ -116,6 +119,7 @@ export default function RoomHeader({
       </Text>
       {!!themeLine && <Text style={styles.theme}>{themeLine}</Text>}
       <Text style={styles.intro}>{intro}</Text>
+      {below}
 
       <View style={styles.divider} accessible={false}>
         <View style={styles.dividerLine} />

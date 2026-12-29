@@ -1,5 +1,5 @@
 import { ApiError, hasSession } from './api';
-import { TAP_OUT_REASONS, toggleReaction, type LinesNote, type LinesTab, type TapOutReason } from './linesModel';
+import { FINAL_WORD_ID, TAP_OUT_REASONS, toggleReaction, type LinesNote, type LinesTab, type TapOutReason } from './linesModel';
 
 // Made-up data for Between the Lines, used only when USE_SAMPLE_LINES
 // (lib/lines.ts) is true in a development build. Kept in memory: a reload
@@ -30,6 +30,7 @@ const indexOf = (id: string | null) => chapters.findIndex((c) => c.id === id);
 
 let progressId: string | null = 'c-5';
 let tapped: { chapterId: string; reason: TapOutReason; note: string | null } | null = null;
+const finalLocked = () => !!tapped || indexOf(progressId) !== chapters.length - 1;
 // How far she's unlocked by tapping out.
 const unlockedTo = () => Math.max(indexOf(progressId), indexOf(tapped?.chapterId ?? null));
 
@@ -68,6 +69,7 @@ let notes: Stored[] = chapters.flatMap((c, i) => {
     : [];
   return [...community, ...tapOutNote, iris];
 });
+notes.push(make(FINAL_WORD_ID, 'community', { body: 'Sample: that ending. I need a minute.' }));
 notes.push(make('c-1', 'private', { userId: ME, displayName: 'You', isOwn: true, body: 'Sample private note: look up that song later.', reactions: [] }));
 
 const wait = () => new Promise<void>((resolve) => setTimeout(resolve, DELAY_MS));
@@ -80,6 +82,10 @@ async function begin(): Promise<void> {
 }
 
 function checkOpen(chapterId: string): void {
+  if (chapterId === FINAL_WORD_ID) {
+    if (finalLocked()) throw fail(403, { code: 'CHAPTER_LOCKED' });
+    return;
+  }
   const i = indexOf(chapterId);
   if (i < 0 || i > unlockedTo()) throw fail(403, { code: 'CHAPTER_LOCKED' });
 }
@@ -106,6 +112,10 @@ export async function getLines(workId: string): Promise<unknown> {
       ...c, locked: i > open,
       noteCount: notes.filter((n) => n.chapterId === c.id && n.kind === 'community').length,
     })),
+    finalWord: {
+      id: FINAL_WORD_ID, label: 'The Final Word', locked: guest || finalLocked(),
+      noteCount: notes.filter((n) => n.chapterId === FINAL_WORD_ID && n.kind === 'community').length,
+    },
     progress: guest || !progressId ? null : { chapterId: progressId },
     tappedOut: guest ? null : tapped,
   };

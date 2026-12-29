@@ -8,12 +8,18 @@
 export type LinesBook = { workId: string; title: string; author: string; coverUrl: string | null };
 export type LinesChapter = { id: string; label: string; locked: boolean; noteCount: number };
 
+// The whole-book discussion after the last chapter. Not a chapter: it can't be
+// her place or where she tapped out, but its notes work the same way.
+export const FINAL_WORD_ID = 'final';
+
 export const TAP_OUT_REASONS = [
   { value: 'UNLIKABLE_CHARACTERS', label: 'Unlikable characters' },
   { value: 'TOO_SLOW', label: 'Too slow' },
   { value: 'NO_CHEMISTRY', label: 'No chemistry' },
   { value: 'NOT_MY_TROPE', label: 'Not my trope' },
   { value: 'WRONG_MOOD', label: 'Wrong mood' },
+  { value: 'TOO_SPICY', label: 'Too spicy' },
+  { value: 'NOT_SPICY_ENOUGH', label: 'Not spicy enough' },
   { value: 'OTHER', label: 'Something else' },
 ] as const;
 export type TapOutReason = (typeof TAP_OUT_REASONS)[number]['value'];
@@ -25,6 +31,8 @@ export type LinesOn = {
   enabled: true;
   book: LinesBook;
   chapters: LinesChapter[];
+  // Opens when the last chapter is finished, locks if she taps out.
+  finalWord: LinesChapter | null;
   // The last chapter the reader finished; null = none yet (and for guests).
   progress: { chapterId: string } | null;
   tappedOut: TappedOut | null;
@@ -62,6 +70,14 @@ const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 const count = (v: unknown): number => (typeof v === 'number' && v > 0 ? Math.floor(v) : 0);
 
+function toChapter(c: unknown): LinesChapter | null {
+  if (!isObject(c)) return null;
+  const id = text(c.id);
+  const label = text(c.label);
+  // Locked unless the server says otherwise.
+  return id && label ? { id, label, locked: c.locked !== false, noteCount: count(c.noteCount) } : null;
+}
+
 // Anything that isn't a complete, switched-on answer counts as off, so a half
 // set up book shows nothing.
 export function normalizeLines(raw: unknown): Lines {
@@ -70,12 +86,7 @@ export function normalizeLines(raw: unknown): Lines {
   }
   const workId = text(raw.book.workId);
   const title = text(raw.book.title);
-  const chapters = raw.chapters.filter(isObject).flatMap((c): LinesChapter[] => {
-    const id = text(c.id);
-    const label = text(c.label);
-    // Locked unless the server says otherwise.
-    return id && label ? [{ id, label, locked: c.locked !== false, noteCount: count(c.noteCount) }] : [];
-  });
+  const chapters = raw.chapters.map(toChapter).filter((c): c is LinesChapter => !!c);
   if (!workId || !title || chapters.length === 0) return { enabled: false };
   const progressId = isObject(raw.progress) ? text(raw.progress.chapterId) : null;
   const tapped = isObject(raw.tappedOut) ? raw.tappedOut : null;
@@ -84,6 +95,7 @@ export function normalizeLines(raw: unknown): Lines {
     enabled: true,
     book: { workId, title, author: text(raw.book.author) ?? '', coverUrl: text(raw.book.coverUrl) },
     chapters,
+    finalWord: toChapter(raw.finalWord),
     progress: progressId ? { chapterId: progressId } : null,
     tappedOut: tapped && tappedId ? { chapterId: tappedId, reason: toReason(tapped.reason) ?? 'OTHER', note: text(tapped.note) } : null,
   };

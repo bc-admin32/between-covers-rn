@@ -309,6 +309,7 @@ function RootLayout() {
         <Stack.Screen name="book/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="lines/index" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="lines/chapter" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="lines/discussion" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="submissions/[type]" options={{ animation: 'slide_from_right' }} />
       </Stack>
       {/* Covers the screen until the age check above has answered. */}

@@ -13,6 +13,7 @@ import {
   peekLounge, readSavedLounge, requestLounge, resetLoungeCache, setLoungeTermsAccepted,
 } from '../../../lib/loungeCache';
 import { useGuest } from '../../../lib/useGuest';
+import type { CommunityRead } from '../../../lib/communityRead';
 import { spacing, radius, colors } from '../../../lib/theme';
 import { parseLocalDate, formatFullDate, formatWeekRange } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
@@ -35,7 +36,7 @@ export type Section =
   | { type: 'POLL'; sk: string; pollId: string; question: string; options: PollOption[]; totalVotes: number; hasVoted: boolean; selectedOptionId: string | null; isHot: boolean }
   | { type: 'MONTHLY_PROMPT'; promptId: string; title: string; body: string; submissionsOpen: boolean; closesAt: string | null; submissionCount: number; userHasSubmitted: boolean; userSubmission: string | null; isHot: boolean; anonymous?: boolean }
   // Month-long discussion of the Cozy Book of the Month, opened by Iris.
-  | { type: 'BOOK_CLUB'; threadId: string; month: string; book: { workId: string; title: string; author: string; coverUrl: string | null }; body: string | null; authorName: string | null; replyCount: number; isOpen: boolean };
+  | CommunityRead;
 // Sections are always looked up by type (sections.find), so a type this build
 // doesn't know about is simply never rendered.
 

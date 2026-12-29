@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FloatingBackButton from '../../components/FloatingBackButton';
 import { CaretRight, LockSimple } from '../../components/icons';
 import { LINES_TAGLINE } from '../../components/lines/LinesEntryRow';
+import BeforeWeBegin from '../../components/lines/BeforeWeBegin';
 import HowItWorks from '../../components/lines/HowItWorks';
 import { LinesButton, LinesMessage, LinesSuspended, useLinesToast, ui } from '../../components/lines/LinesUI';
 import PlaceSheet, { confirmJump } from '../../components/lines/PlaceSheet';
@@ -26,10 +27,12 @@ export default function LinesScreen() {
   const { workId = '' } = useLocalSearchParams<{ workId: string }>();
   const { lines, error, refreshing, refresh } = useLines(workId);
   const [toast, showToast] = useLinesToast();
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const showing = error !== 'suspended' && lines?.enabled ? lines : null;
 
   let content;
   if (error === 'suspended') content = <LinesSuspended />;
-  else if (lines?.enabled) content = <Chapters lines={lines} onToast={showToast} />;
+  else if (showing) content = <Chapters lines={showing} sheet={sheet} setSheet={setSheet} onToast={showToast} />;
   else if (error) {
     content = <LinesMessage title="Couldn't load the chapters." body="Check your connection and try again." action={{ label: 'Try again', onPress: refresh }} />;
   } else if (lines || !workId) {
@@ -43,7 +46,7 @@ export default function LinesScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={PR.rose} />}
       >
-        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" topPinned />
+        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" topPinned below={showing && <HowItWorks wait={sheet !== null} />} />
         {content}
       </ScrollView>
       <FloatingBackButton tone="playroom" />
@@ -52,14 +55,17 @@ export default function LinesScreen() {
   );
 }
 
-function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: string) => void }) {
+// Which bottom sheet is open.
+type Sheet = 'progress' | 'tapOut' | null;
+
+function Chapters({ lines, sheet, setSheet, onToast }: {
+  lines: LinesOn; sheet: Sheet; setSheet: (sheet: Sheet) => void; onToast: (message: string) => void;
+}) {
   const router = useRouter();
   const { isGuest, requireAccount } = useGuest();
-  const [placeOpen, setPlaceOpen] = useState(false);
-  const [tapOutOpen, setTapOutOpen] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const { book, chapters, progress, tappedOut } = lines;
+  const { book, chapters, finalWord, progress, tappedOut } = lines;
   const placeLabel = chapterLabel(chapters, progress?.chapterId);
   const tappedLabel = chapterLabel(chapters, tappedOut?.chapterId);
   const needsAccount = () => requireAccount('library', { source: 'book_club' });
@@ -85,11 +91,11 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
     }
   };
 
+  const openNotes = (id: string) =>
+    router.push(`/lines/chapter?workId=${encodeURIComponent(book.workId)}&chapterId=${encodeURIComponent(id)}` as any);
+
   const openChapter = (c: LinesChapter) => {
-    if (!c.locked) {
-      router.push(`/lines/chapter?workId=${encodeURIComponent(book.workId)}&chapterId=${encodeURIComponent(c.id)}` as any);
-      return;
-    }
+    if (!c.locked) { openNotes(c.id); return; }
     if (needsAccount()) return;
     const unlock = () => { run(() => savePlace(book.workId, c.id), () => placeSaved(c.id)); };
     if (asksBeforeJump(chapters, c.id)) { confirmJump(chapters, c, unlock); return; }
@@ -110,7 +116,6 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
 
   return (
     <>
-      <HowItWorks wait={placeOpen || tapOutOpen} />
       <View style={styles.bookCard}>
         <View style={styles.bookRow}>
           {book.coverUrl
@@ -139,13 +144,15 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
                 {!!tappedOut.note && <Text style={ui.hint}>{tappedOut.note}</Text>}
               </View>
             )}
-            <LinesButton label={placeLabel ? 'Change my place' : 'Set my place'} onPress={() => setPlaceOpen(true)} disabled={busy} />
+            <LinesButton label="Update My Progress" onPress={() => setSheet('progress')} disabled={busy} />
             {tappedOut
               ? <LinesButton label="Pick it back up" tone="outline" onPress={undo} busy={busy} />
-              : <LinesButton label="Tapped Out" tone="outline" onPress={() => setTapOutOpen(true)} disabled={busy} />}
+              : <LinesButton label="Tapped Out" tone="outline" onPress={() => setSheet('tapOut')} disabled={busy} />}
           </>
         )}
       </View>
+
+      <BeforeWeBegin workId={book.workId} />
 
       {chapters.map((c) => {
         const countLine = chapterCountLine(c);
@@ -172,19 +179,49 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
         );
       })}
 
+      {finalWord && <FinalWordRow finalWord={finalWord} onOpen={() => openNotes(finalWord.id)} />}
+
       <PlaceSheet
-        visible={placeOpen}
+        visible={sheet === 'progress'}
         lines={lines}
-        onClose={() => setPlaceOpen(false)}
-        onSaved={(id) => { setPlaceOpen(false); placeSaved(id); }}
+        onClose={() => setSheet(null)}
+        onSaved={(id) => { setSheet(null); placeSaved(id); }}
       />
       <TapOutSheet
-        visible={tapOutOpen}
+        visible={sheet === 'tapOut'}
         lines={lines}
-        onClose={() => setTapOutOpen(false)}
-        onSaved={() => { setTapOutOpen(false); onToast("You've tapped out. No hard feelings."); }}
+        onClose={() => setSheet(null)}
+        onSaved={() => { setSheet(null); onToast("You've tapped out. No hard feelings."); }}
       />
     </>
+  );
+}
+
+const FINAL_WORD_INTRO = "Let's talk about the entire book.";
+
+// Locked, it isn't a button: finishing the last chapter is what opens it.
+function FinalWordRow({ finalWord, onOpen }: { finalWord: LinesChapter; onOpen: () => void }) {
+  const { label, locked } = finalWord;
+  const below = locked ? 'Finish the book to unlock.' : chapterCountLine(finalWord);
+  return (
+    <TouchableOpacity
+      style={[styles.row, locked && styles.rowLocked]}
+      onPress={onOpen}
+      disabled={locked}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: locked }}
+      accessibilityLabel={[label, locked && 'locked', FINAL_WORD_INTRO, below].filter(Boolean).join(', ')}
+      accessibilityHint={locked ? undefined : 'Opens the notes'}
+    >
+      <View style={styles.rowText}>
+        <Text style={styles.finalTitle}>{label}</Text>
+        <Text style={styles.rowCount}>{FINAL_WORD_INTRO}</Text>
+        {!!below && <Text style={styles.rowCount}>{below}</Text>}
+      </View>
+      {locked
+        ? <LockSimple size={18} color={PR.body} />
+        : <CaretRight size={16} color={PR.rose} weight="bold" />}
+    </TouchableOpacity>
   );
 }
 
@@ -204,6 +241,7 @@ const styles = StyleSheet.create({
   rowHere: { borderColor: PR.rose },
   rowText: { flex: 1 },
   rowLabel: { fontSize: 16, color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  finalTitle: { fontSize: 23, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic' },
   rowCount: { fontSize: 13, color: PR.body, fontFamily: 'Nunito_600SemiBold', marginTop: 2 },
   here: { fontSize: 12, color: PR.rose, fontFamily: 'Nunito_700Bold', marginTop: 2 },
 });

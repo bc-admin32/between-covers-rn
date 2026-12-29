@@ -14,7 +14,7 @@ import { apiErrorMessage } from '../../components/lounge/deletePost';
 import { CHAMPAGNE, FONT_CAPS, FONT_SERIF, ROSE_GOLD, WINE } from '../../components/playroom/playroomStyle';
 import { PlayRoomStatusStrip } from '../../components/playroom/RoomHeader';
 import {
-  chapterLabel, linesErrorKind, reactToNote, toggleReaction, type LinesErrorKind, type LinesNote, type LinesTab,
+  chapterLabel, FINAL_WORD_ID, linesErrorKind, reactToNote, toggleReaction, type LinesErrorKind, type LinesNote, type LinesTab,
 } from '../../lib/lines';
 import { useLines } from '../../lib/linesStore';
 import { PR } from '../../lib/playroomPage';
@@ -33,7 +33,14 @@ const EMPTY: Record<LinesTab, { title: string; body: string }> = {
   iris: { title: 'No chapter notes from Iris yet.', body: 'Check back a little later.' },
 };
 
-// One chapter's notes: Everyone, Mine and Iris.
+// The Final Word is about the whole book.
+const FINAL_EMPTY: typeof EMPTY = {
+  ...EMPTY,
+  everyone: { title: 'Quiet in here.', body: 'No notes on the whole book yet. Yours could be the first.' },
+  iris: { title: 'No notes from Iris yet.', body: 'Check back a little later.' },
+};
+
+// One chapter's notes, or The Final Word's: Everyone, Mine and Iris.
 //   /lines/chapter?workId=&chapterId=
 export default function LinesChapterScreen() {
   const router = useRouter();
@@ -53,7 +60,10 @@ export default function LinesChapterScreen() {
   const [stopped, setStopped] = useState<LinesErrorKind | null>(null);
   const reacting = useRef(new Set<string>());
 
-  const label = (lines?.enabled && chapterLabel(lines.chapters, chapterId)) || 'Chapter notes';
+  const isFinal = chapterId === FINAL_WORD_ID;
+  const label = isFinal
+    ? (lines?.enabled && lines.finalWord?.label) || 'The Final Word'
+    : (lines?.enabled && chapterLabel(lines.chapters, chapterId)) || 'Chapter notes';
   const bookTitle = lines?.enabled ? lines.book.title : 'Between the Lines';
   const wall = stopped ?? (error === 'suspended' || error === 'locked' || error === 'signedOut' || error === 'off' ? error : null);
 
@@ -127,8 +137,8 @@ export default function LinesChapterScreen() {
   else if (wall === 'locked') {
     empty = (
       <LinesMessage
-        title="This chapter is still locked."
-        body="Set your place once you've finished it and the notes will open."
+        title={isFinal ? 'The Final Word is still locked.' : 'This chapter is still locked.'}
+        body={isFinal ? 'Finish the book to unlock.' : "Set your place once you've finished it and the notes will open."}
         action={{ label: 'Back to the chapters', onPress: () => router.replace(`/lines?workId=${encodeURIComponent(workId)}` as any) }}
       />
     );
@@ -146,7 +156,7 @@ export default function LinesChapterScreen() {
     empty = <LinesMessage title="Couldn't load these notes." body="Check your connection and try again." action={{ label: 'Try again', onPress: reload }} />;
   } else if (!loaded) empty = <LinesMessage />;
   // Nothing on the pages read so far, but more to come: the footer offers it.
-  else if (!nextKey) empty = <LinesMessage title={EMPTY[tab].title} body={EMPTY[tab].body} />;
+  else if (!nextKey) empty = <LinesMessage {...(isFinal ? FINAL_EMPTY : EMPTY)[tab]} />;
 
   let footer;
   if (!wall && loaded && loading) footer = <ActivityIndicator style={styles.footer} color={PR.rose} />;

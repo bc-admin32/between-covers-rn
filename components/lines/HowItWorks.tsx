@@ -1,26 +1,28 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { PR } from '../../lib/playroomPage';
 import { spacing } from '../../lib/theme';
-import { LINES_TAGLINE } from './LinesEntryRow';
-import { LinesButton, LinesSheet } from './LinesUI';
+import { Info } from '../icons';
+import { CHAMPAGNE } from '../playroom/playroomStyle';
+import { LinesSheet } from './LinesUI';
 
-// Kept through sign-out: the welcome shows once per device, not per member.
+// Kept through sign-out: it shows by itself once per device, not per member.
 const SEEN_KEY = 'bc_lines_welcome_seen';
 // Let the screen finish sliding in first.
 const WELCOME_DELAY_MS = 500;
 
 const STEPS = [
-  { emoji: '📖', lead: 'Tell us where you are.', rest: 'Mark the last chapter you finished, and everything up to there unlocks.' },
-  { emoji: '🔒', lead: 'No spoilers.', rest: "Later chapters stay locked until you've read them." },
-  { emoji: '💬', lead: 'Leave a note.', rest: 'Share it with everyone, or keep it private, just for you.' },
-  { emoji: '🚪', lead: 'Not feeling it?', rest: 'Tap out and tell us why. No judgment.' },
+  { name: 'Before We Begin', text: 'Join the conversation before you start.' },
+  { name: 'Update My Progress', text: "Select the last chapter you've finished to unlock conversations." },
+  { name: 'Read & React', text: 'Share your thoughts without spoilers from future chapters.' },
+  { name: 'Tapped Out', text: 'Not your book? Tell us where you stopped.' },
+  { name: 'The Final Word', text: 'Finish the book to unlock the full discussion.' },
 ];
 
-// The "How it works" link and its sheet, which also opens by itself the first
-// time. `wait`: another sheet is open, so hold the welcome until it closes.
+// "How It Works" in the header and its sheet, which also opens by itself the
+// first time. `wait`: another sheet is open, so hold it until that closes.
 export default function HowItWorks({ wait }: { wait: boolean }) {
   const [open, setOpen] = useState(false);
 
@@ -42,29 +44,24 @@ export default function HowItWorks({ wait }: { wait: boolean }) {
 
   return (
     <>
-      <TouchableOpacity style={styles.link} onPress={() => setOpen(true)} accessibilityRole="button">
-        <Text style={styles.linkText}>How it works</Text>
+      <TouchableOpacity style={styles.link} onPress={() => setOpen(true)} accessibilityRole="button" accessibilityLabel="How It Works">
+        <Info size={18} color={CHAMPAGNE} />
+        <Text style={styles.linkText}>How It Works</Text>
       </TouchableOpacity>
-      <LinesSheet visible={open} title={LINES_TAGLINE} onClose={close}>
+      <LinesSheet visible={open} title="How It Works" onClose={close}>
         {STEPS.map((s) => (
-          // One stop per line for screen readers, without the emoji's name.
-          <View key={s.lead} style={styles.step} accessible accessibilityLabel={`${s.lead} ${s.rest}`}>
-            <Text style={styles.emoji} maxFontSizeMultiplier={1.4}>{s.emoji}</Text>
-            <Text style={styles.text}><Text style={styles.lead}>{s.lead}</Text> {s.rest}</Text>
-          </View>
+          <Text key={s.name} style={styles.step}><Text style={styles.name}>{s.name}:</Text> {s.text}</Text>
         ))}
-        <LinesButton label="Let's read" onPress={close} />
+        <Text style={styles.closing} accessibilityLabel="Your book. Your pace. Your people.">Your book. Your pace. Your people. 💕</Text>
       </LinesSheet>
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  // Sits in the gap under the header.
-  link: { alignSelf: 'center', minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, marginTop: -spacing.sm, marginBottom: spacing.xs },
-  linkText: { fontSize: 14, color: PR.rose, fontFamily: 'Nunito_700Bold', textDecorationLine: 'underline' },
-  step: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginBottom: spacing.sm },
-  emoji: { fontSize: 20, lineHeight: 24 },
-  text: { flex: 1, fontSize: 16, lineHeight: 24, color: PR.bodyStrong, fontFamily: 'Nunito_400Regular' },
-  lead: { color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  link: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, minHeight: 44, paddingHorizontal: spacing.md },
+  linkText: { flexShrink: 1, fontSize: 14, color: CHAMPAGNE, fontFamily: 'Nunito_700Bold' },
+  step: { fontSize: 16, lineHeight: 24, color: PR.bodyStrong, fontFamily: 'Nunito_400Regular', marginBottom: spacing.sm },
+  name: { color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  closing: { fontSize: 20, lineHeight: 26, color: PR.rose, fontFamily: 'Cormorant_700Bold_Italic', textAlign: 'center', marginTop: spacing.sm },
 });

@@ -5,9 +5,10 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../lib/theme';
 import { formatWeekRange } from '../../lib/dateUtils';
-import { CaretDown, CaretUp } from '../icons';
+import { communityReadQuery } from '../../lib/communityRead';
+import { CaretDown, CaretRight, CaretUp } from '../icons';
 import { withoutBold } from '../../lib/plainText';
-import LinesEntryRow, { LinesEntryLink } from '../lines/LinesEntryRow';
+import { LINES_TAGLINE, useOpenLines } from '../lines/LinesEntryRow';
 import type { PollOption, Section } from '../../app/(tabs)/lounge/index';
 
 // Pillow Talk: the Lounge tab's page in PlayRoom months. The Lounge screen
@@ -65,17 +66,12 @@ export default function PillowTalk({
     router.push(`/(tabs)/lounge/monthly?promptId=${promptId}` as any);
 
   const prompt = monthly ? splitLeadingEmoji(monthly.title) : null;
-  // The Community Read discussion: opened from the strip near the top and from the card at the bottom.
-  const openBookClub = () => {
-    if (!bookClub?.threadId || !bookClub.book) return;
-    router.push(
-      `/lounge/thread?id=${encodeURIComponent(bookClub.threadId)}&kind=book_club` +
-      `&bookWorkId=${encodeURIComponent(bookClub.book.workId)}` +
-      `&bookTitle=${encodeURIComponent(bookClub.book.title)}` +
-      `&bookAuthor=${encodeURIComponent(bookClub.book.author)}` +
-      `&bookCover=${encodeURIComponent(bookClub.book.coverUrl ?? '')}` as any
-    );
-  };
+  // Between the Lines is the way into the book whenever it's available. If it
+  // isn't, the top card opens the Community Read discussion, which also gets its
+  // full card at the bottom, so there's always one to join.
+  const read = bookClub?.threadId && bookClub.book ? bookClub : null;
+  const lines = useOpenLines(read?.book.workId ?? '');
+  const openBookClub = () => { if (read) router.push(`/lounge/thread?${communityReadQuery(read)}` as any); };
   const discussions = [primary, secondary].filter((d): d is Of<'PRIMARY_THREAD'> | Of<'SECONDARY_THREAD'> => !!d);
 
   return (
@@ -94,30 +90,58 @@ export default function PillowTalk({
           )}
         </View>
 
-        {/* CURRENTLY READING TOGETHER: a compact strip; the full Community Read card stays below. */}
-        {bookClub?.threadId && bookClub.book && (
-          <View style={styles.readingStrip}>
-          {/* Two separate buttons: the discussion, and Between the Lines under it. */}
+        {/* CURRENTLY READING TOGETHER. Until the server has answered, the book on its own. */}
+        {read && (lines.open || lines.checking) && (
           <TouchableOpacity
-            style={styles.stripMain}
+            style={styles.readingCard}
+            activeOpacity={0.85}
+            onPress={lines.open ?? undefined}
+            disabled={!lines.open}
+            accessibilityRole="button"
+            accessibilityLabel={`Currently reading together: ${read.book.title} by ${read.book.author}. Between the Lines. ${LINES_TAGLINE}`}
+          >
+            <View style={styles.readingBook}>
+              {read.book.coverUrl ? (
+                <Image source={{ uri: read.book.coverUrl }} style={styles.readingCover} contentFit="cover" cachePolicy="memory-disk" />
+              ) : (
+                <View style={[styles.readingCover, styles.stripCoverEmpty]} />
+              )}
+              <View style={styles.stripText}>
+                <Text style={styles.eyebrow}>Currently Reading Together</Text>
+                <Text style={styles.cardTitle}>{read.book.title}</Text>
+                <Text style={styles.cardByline}>by {read.book.author}</Text>
+              </View>
+            </View>
+            {lines.open && (
+              <View style={styles.readingLines}>
+                <View style={styles.stripText}>
+                  <Text style={styles.readingLinesTitle}>Between the Lines</Text>
+                  <Text style={styles.cardByline}>{LINES_TAGLINE}</Text>
+                </View>
+                <CaretRight size={16} color={ROSE} weight="bold" />
+              </View>
+            )}
+          </TouchableOpacity>
+        )}
+        {read && !lines.open && !lines.checking && (
+          <TouchableOpacity
+            style={[styles.readingStrip, styles.stripMain]}
             activeOpacity={0.85}
             onPress={openBookClub}
             accessibilityRole="button"
-            accessibilityLabel={`Currently reading together: ${bookClub.book.title}. Open the discussion`}
+            accessibilityLabel={`Currently reading together: ${read.book.title}. Open the discussion`}
           >
-            {bookClub.book.coverUrl ? (
-              <Image source={{ uri: bookClub.book.coverUrl }} style={styles.stripCover} contentFit="cover" cachePolicy="memory-disk" />
+            {read.book.coverUrl ? (
+              <Image source={{ uri: read.book.coverUrl }} style={styles.stripCover} contentFit="cover" cachePolicy="memory-disk" />
             ) : (
               <View style={[styles.stripCover, styles.stripCoverEmpty]} />
             )}
             <View style={styles.stripText}>
               <Text style={styles.eyebrow}>Currently Reading Together</Text>
-              <Text style={styles.stripTitle} numberOfLines={1}>{bookClub.book.title}</Text>
-              <Text style={styles.stripLink}>{bookClub.isOpen ? 'Join the discussion →' : 'Read the discussion →'}</Text>
+              <Text style={styles.stripTitle} numberOfLines={1}>{read.book.title}</Text>
+              <Text style={styles.stripLink}>{read.isOpen ? 'Join the discussion →' : 'Read the discussion →'}</Text>
             </View>
           </TouchableOpacity>
-          <LinesEntryLink workId={bookClub.book.workId} style={styles.stripLines} />
-          </View>
         )}
 
         {/* THE CONFESSIONAL */}
@@ -264,27 +288,22 @@ export default function PillowTalk({
           </View>
         )}
 
-        {/* COMMUNITY READ — last */}
-        {bookClub?.threadId && bookClub.book && (
-          <View style={[styles.card, styles.readCard]}>
-          {/* The discussion and Between the Lines are separate buttons, so
-              screen readers reach both. */}
-          <TouchableOpacity style={styles.readCardMain} activeOpacity={0.85} onPress={openBookClub} accessibilityRole="button">
+        {/* COMMUNITY READ — last, only without Between the Lines */}
+        {read && !lines.open && !lines.checking && (
+          <TouchableOpacity style={[styles.card, styles.readCard]} activeOpacity={0.85} onPress={openBookClub} accessibilityRole="button">
             <View style={styles.cardHeaderRow}>
               <Text style={styles.eyebrow}>Community Read</Text>
-              {!bookClub.isOpen && <Text style={styles.cardFoot}>Discussion closed</Text>}
+              {!read.isOpen && <Text style={styles.cardFoot}>Discussion closed</Text>}
             </View>
-            <Text style={styles.cardTitle}>{bookClub.book.title}</Text>
-            <Text style={styles.cardByline}>by {bookClub.book.author}</Text>
-            {!!bookClub.body && (
+            <Text style={styles.cardTitle}>{read.book.title}</Text>
+            <Text style={styles.cardByline}>by {read.book.author}</Text>
+            {!!read.body && (
               <Text style={styles.cardBody} numberOfLines={3}>
-                {(bookClub.authorName ?? 'Iris') + ': '}{withoutBold(bookClub.body)}
+                {(read.authorName ?? 'Iris') + ': '}{withoutBold(read.body)}
               </Text>
             )}
-            {!!replies(bookClub.replyCount) && <Text style={styles.cardFoot}>{replies(bookClub.replyCount)}</Text>}
+            {!!replies(read.replyCount) && <Text style={styles.cardFoot}>{replies(read.replyCount)}</Text>}
           </TouchableOpacity>
-          <LinesEntryRow workId={bookClub.book.workId} style={styles.linesRow} />
-          </View>
         )}
 
         <View style={{ height: spacing.xl }} />
@@ -325,7 +344,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingBottom: spacing.xl },
   header: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: spacing.md, paddingHorizontal: spacing.lg },
   weekLabel: { fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: ROSE, fontFamily: 'Nunito_700Bold' },
-  heading: { fontSize: 46, lineHeight: 52, color: INK, fontFamily: 'Cormorant_700Bold_Italic', marginTop: spacing.sm },
+  heading: { fontSize: 46, lineHeight: 52, textAlign: 'center', color: INK, fontFamily: 'Cormorant_700Bold_Italic', marginTop: spacing.sm },
   pastButton: { marginTop: spacing.md, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 7, borderWidth: 1, borderColor: GOLD },
   pastButtonText: { fontSize: 10, letterSpacing: 1, textTransform: 'uppercase', color: BODY, fontFamily: 'Nunito_700Bold' },
   sectionHeading: { fontSize: 26, color: INK, fontFamily: 'Cormorant_700Bold_Italic', marginHorizontal: spacing.lg, marginTop: spacing.md, marginBottom: spacing.sm },
@@ -335,14 +354,15 @@ const styles = StyleSheet.create({
   irisCard: { borderColor: IRIS_BORDER, backgroundColor: IRIS_BG },
   threadCard: { backgroundColor: THREAD_BG },
   pollCard: { backgroundColor: POLL_BG },
-  readCard: { borderColor: READ_BORDER, backgroundColor: READ_BG, padding: 0 },
-  readCardMain: { padding: spacing.lg },
-  linesRow: { marginHorizontal: spacing.md, marginBottom: spacing.md },
+  readCard: { borderColor: READ_BORDER, backgroundColor: READ_BG },
   eyebrow: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: ROSE, fontFamily: 'Nunito_700Bold' },
+  readingCard: { marginHorizontal: spacing.md, marginBottom: spacing.md, borderRadius: 20, backgroundColor: READ_BG, borderWidth: 1, borderColor: READ_BORDER, paddingHorizontal: spacing.md },
+  readingBook: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.md },
+  readingCover: { width: 64, height: 96, borderRadius: 8 },
+  readingLines: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: spacing.md, borderTopWidth: 1, borderTopColor: READ_BORDER },
+  readingLinesTitle: { fontSize: 18, color: ROSE, fontFamily: 'Nunito_700Bold' },
   readingStrip: { marginHorizontal: spacing.md, marginBottom: spacing.md, borderRadius: 14, backgroundColor: READ_BG, borderWidth: 1, borderColor: READ_BORDER },
   stripMain: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
-  // Lined up with the text beside the cover (10 + 36 + 12).
-  stripLines: { paddingLeft: 58, paddingRight: 10, borderTopWidth: 1, borderTopColor: READ_BORDER },
   stripCover: { width: 36, height: 54, borderRadius: 4 },
   stripCoverEmpty: { backgroundColor: CARD_BORDER },
   stripText: { flex: 1 },
