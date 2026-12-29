@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../lib/theme';
 import { parseLocalDate } from '../../lib/dateUtils';
 import { CaretDown, CaretUp } from '../icons';
-import LinesEntryRow from '../lines/LinesEntryRow';
+import { withoutBold } from '../../lib/plainText';
+import LinesEntryRow, { LinesEntryLink } from '../lines/LinesEntryRow';
 import type { PollOption, Section } from '../../app/(tabs)/lounge/index';
 
 // Pillow Talk: the Lounge tab's page in PlayRoom months. The Lounge screen
@@ -101,8 +102,10 @@ export default function PillowTalk({
 
         {/* CURRENTLY READING TOGETHER: a compact strip; the full Community Read card stays below. */}
         {bookClub?.threadId && bookClub.book && (
+          <View style={styles.readingStrip}>
+          {/* Two separate buttons: the discussion, and Between the Lines under it. */}
           <TouchableOpacity
-            style={styles.readingStrip}
+            style={styles.stripMain}
             activeOpacity={0.85}
             onPress={openBookClub}
             accessibilityRole="button"
@@ -119,6 +122,8 @@ export default function PillowTalk({
               <Text style={styles.stripLink}>{bookClub.isOpen ? 'Join the discussion →' : 'Read the discussion →'}</Text>
             </View>
           </TouchableOpacity>
+          <LinesEntryLink workId={bookClub.book.workId} style={styles.stripLines} />
+          </View>
         )}
 
         {/* THE CONFESSIONAL */}
@@ -229,7 +234,7 @@ export default function PillowTalk({
                     <View key={option.id} style={styles.pollResult}>
                       <View style={styles.pollResultHeader}>
                         <Text style={[styles.pollLabel, isSelected && styles.pollLabelSelected]}>{option.label}</Text>
-                        <Text style={[styles.pollLabel, isSelected && styles.pollLabelSelected]}>{pct}%</Text>
+                        <Text style={[styles.pollLabel, isSelected && styles.pollLabelSelected, styles.pollPct]} numberOfLines={1}>{pct}%</Text>
                       </View>
                       <View style={styles.pollBar}>
                         <View style={{ flex: pct, backgroundColor: isSelected ? ROSE : BODY, borderRadius: 4 }} />
@@ -279,7 +284,7 @@ export default function PillowTalk({
             <Text style={styles.cardByline}>by {bookClub.book.author}</Text>
             {!!bookClub.body && (
               <Text style={styles.cardBody} numberOfLines={3}>
-                {(bookClub.authorName ?? 'Iris') + ': '}{bookClub.body}
+                {(bookClub.authorName ?? 'Iris') + ': '}{withoutBold(bookClub.body)}
               </Text>
             )}
             {!!replies(bookClub.replyCount) && <Text style={styles.cardFoot}>{replies(bookClub.replyCount)}</Text>}
@@ -340,7 +345,10 @@ const styles = StyleSheet.create({
   readCardMain: { padding: spacing.lg },
   linesRow: { marginHorizontal: spacing.md, marginBottom: spacing.md },
   eyebrow: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: ROSE, fontFamily: 'Nunito_700Bold' },
-  readingStrip: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: spacing.md, marginBottom: spacing.md, padding: 10, borderRadius: 14, backgroundColor: READ_BG, borderWidth: 1, borderColor: READ_BORDER },
+  readingStrip: { marginHorizontal: spacing.md, marginBottom: spacing.md, borderRadius: 14, backgroundColor: READ_BG, borderWidth: 1, borderColor: READ_BORDER },
+  stripMain: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+  // Lined up with the text beside the cover (10 + 36 + 12).
+  stripLines: { paddingLeft: 58, paddingRight: 10, borderTopWidth: 1, borderTopColor: READ_BORDER },
   stripCover: { width: 36, height: 54, borderRadius: 4 },
   stripCoverEmpty: { backgroundColor: CARD_BORDER },
   stripText: { flex: 1 },
@@ -382,6 +390,8 @@ const styles = StyleSheet.create({
   pollOptionSelected: { borderColor: ROSE, backgroundColor: 'rgba(184,50,85,0.06)' },
   pollLabel: { fontSize: 15, color: POLL_TEXT, fontFamily: 'Nunito_600SemiBold', flexShrink: 1 },
   pollLabelSelected: { color: ROSE, fontFamily: 'Nunito_700Bold' },
+  // Never gives up width to a long option, so "43%" stays on one line.
+  pollPct: { flexShrink: 0 },
   pollResult: { gap: 6 },
   pollResultHeader: { flexDirection: 'row', justifyContent: 'space-between', gap: spacing.sm },
   pollBar: { flexDirection: 'row', height: 8, borderRadius: 4, backgroundColor: PAGE_BG, overflow: 'hidden' },

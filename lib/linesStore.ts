@@ -92,7 +92,20 @@ export function resetLinesStore(): void {
   kept.clear();
   applied.clear();
   libraryChanged.clear();
+  lastFocusLoad.clear();
   listeners.forEach((l) => l());
+}
+
+// Pillow Talk links here twice, and both links ask as the screen gains focus.
+// One request is enough for the two of them.
+const SAME_FOCUS_MS = 1000;
+const lastFocusLoad = new Map<string, number>();
+
+function loadOnFocus(workId: string): void {
+  const now = Date.now();
+  if (now - (lastFocusLoad.get(workId) ?? 0) < SAME_FOCUS_MS) return;
+  lastFocusLoad.set(workId, now);
+  load(workId);
 }
 
 function subscribe(listener: () => void) {
@@ -105,7 +118,7 @@ function subscribe(listener: () => void) {
 export function useLines(workId: string): Kept & { refreshing: boolean; refresh: () => Promise<void> } {
   const state = useSyncExternalStore(subscribe, () => kept.get(workId) ?? EMPTY);
   const [refreshing, setRefreshing] = useState(false);
-  useFocusEffect(useCallback(() => { if (workId) load(workId); }, [workId]));
+  useFocusEffect(useCallback(() => { if (workId) loadOnFocus(workId); }, [workId]));
   const refresh = useCallback(async () => {
     setRefreshing(true);
     await load(workId);

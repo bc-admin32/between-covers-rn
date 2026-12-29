@@ -28,42 +28,13 @@ export function PlayRoomStatusStrip({ height }: { height: number }) {
   return <View style={{ height, backgroundColor: WINE }} />;
 }
 
-export default function RoomHeader({
-  name,
-  intro,
-  monthKey = 'active',
-  showTheme = true,
-  monthFromWeekId = false,
-  irisFrom,
-  right,
-  style,
-}: {
-  name: string;
-  intro: string;
-  // Which month's name and theme to show (last month's rooms say so).
-  monthKey?: 'active' | 'previous';
-  // false: the month name only, no theme (Newbies is the month's releases,
-  // not tied to its theme).
-  showTheme?: boolean;
-  // true: the month name from the month's weekId ("week-2027-01-01" →
-  // January) instead of its monthLabel, which can be null (Beyond the Covers).
-  monthFromWeekId?: boolean;
-  // Where Iris's chat was opened from, for her greeting (e.g. 'cozy/books').
-  irisFrom: string;
-  // An extra button left of Iris (Between the Sheets' catalog filter).
-  right?: ReactNode;
-  // Lets a page cancel its scroll padding so the band runs edge to edge.
-  style?: StyleProp<ViewStyle>;
+// The header's first lines: the back button's spot, Iris, and the brand line.
+function RoomHeaderTop({ room = 'The PlayRoom', irisFrom, right, pinned = false }: {
+  room?: string; irisFrom: string; right?: ReactNode; pinned?: boolean;
 }) {
   const router = useRouter();
-  const month = useMonthTheme(monthKey);
-  const monthName = monthFromWeekId ? monthNameFromWeekId(month?.weekId) : monthNameFromLabel(month?.monthLabel);
-  const themeLine = [monthName, showTheme ? month?.themeTitle : undefined]
-    .filter(Boolean)
-    .join(' · ');
-
   return (
-    <View style={[styles.band, style]}>
+    <>
       <View style={styles.topRow}>
         {/* The back button floats over this spot (FloatingBackButton,
             tone="playroom", rendered by the page outside its ScrollView) so
@@ -83,7 +54,63 @@ export default function RoomHeader({
         </View>
       </View>
 
-      <Text style={styles.brand}>Between Covers · The PlayRoom</Text>
+      {/* Pinned, it takes screen space for good, so very large text stops growing. */}
+      <Text style={[styles.brand, pinned && styles.brandPinned]} maxFontSizeMultiplier={pinned ? 1.8 : undefined}>
+        Between Covers · {room}
+      </Text>
+    </>
+  );
+}
+
+// Those lines pinned under the status bar, above the page's ScrollView, so
+// scrolling never cuts the brand line off. Pair with <RoomHeader topPinned />.
+export function RoomPinnedTop({ statusBarHeight, room, irisFrom }: { statusBarHeight: number; room?: string; irisFrom: string }) {
+  return (
+    <View style={[styles.pinned, { paddingTop: statusBarHeight + spacing.xs }]}>
+      <RoomHeaderTop room={room} irisFrom={irisFrom} pinned />
+    </View>
+  );
+}
+
+export default function RoomHeader({
+  name,
+  intro,
+  monthKey = 'active',
+  showTheme = true,
+  monthFromWeekId = false,
+  irisFrom,
+  right,
+  topPinned = false,
+  style,
+}: {
+  name: string;
+  intro: string;
+  // Which month's name and theme to show (last month's rooms say so).
+  monthKey?: 'active' | 'previous';
+  // false: the month name only, no theme (Newbies is the month's releases,
+  // not tied to its theme).
+  showTheme?: boolean;
+  // true: the month name from the month's weekId ("week-2027-01-01" →
+  // January) instead of its monthLabel, which can be null (Beyond the Covers).
+  monthFromWeekId?: boolean;
+  // Where Iris's chat was opened from, for her greeting (e.g. 'cozy/books').
+  irisFrom: string;
+  // An extra button left of Iris (Between the Sheets' catalog filter).
+  right?: ReactNode;
+  // true: the page renders RoomPinnedTop itself, so this starts at the name.
+  topPinned?: boolean;
+  // Lets a page cancel its scroll padding so the band runs edge to edge.
+  style?: StyleProp<ViewStyle>;
+}) {
+  const month = useMonthTheme(monthKey);
+  const monthName = monthFromWeekId ? monthNameFromWeekId(month?.weekId) : monthNameFromLabel(month?.monthLabel);
+  const themeLine = [monthName, showTheme ? month?.themeTitle : undefined]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <View style={[styles.band, topPinned && styles.bandUnderPinned, style]}>
+      {!topPinned && <RoomHeaderTop irisFrom={irisFrom} right={right} />}
       <Text style={styles.name} accessibilityRole="header" numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.75}>
         {name}
       </Text>
@@ -107,6 +134,8 @@ export const roomHeaderButton: ViewStyle = {
 
 const styles = StyleSheet.create({
   band: { backgroundColor: WINE, alignItems: 'center', paddingHorizontal: spacing.md, paddingTop: spacing.xs, paddingBottom: spacing.md, marginBottom: spacing.md },
+  bandUnderPinned: { paddingTop: 0 },
+  pinned: { backgroundColor: WINE, alignItems: 'center', paddingHorizontal: spacing.md },
   topRow: { alignSelf: 'stretch', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   backSpot: { width: 36, height: 36 },
@@ -114,6 +143,7 @@ const styles = StyleSheet.create({
   iris: { width: '100%', height: '100%', borderRadius: 20 },
   // Champagne on the plum is 13.9:1; rose gold 8.2:1.
   brand: { fontSize: 11, letterSpacing: 3, textTransform: 'uppercase', color: ROSE_GOLD, fontFamily: FONT_CAPS, marginTop: 2 },
+  brandPinned: { textAlign: 'center' },
   // Great Vibes swashes reach past the glyph box; the padding stops Android clipping them.
   name: { fontSize: 40, lineHeight: 56, color: CHAMPAGNE, fontFamily: FONT_SCRIPT, textAlign: 'center', paddingHorizontal: 12 },
   theme: { fontSize: 11, letterSpacing: 3, textTransform: 'uppercase', color: CHAMPAGNE, fontFamily: FONT_BODY, textAlign: 'center' },

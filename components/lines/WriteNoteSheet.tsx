@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { editNote, linesErrorKind, NOTE_MAX, publishNote, type LinesNote } from '../../lib/lines';
+import { chapterInSentence, editNote, linesErrorKind, NOTE_MAX, publishNote, type LinesNote } from '../../lib/lines';
 import { PR } from '../../lib/playroomPage';
 import { radius, spacing } from '../../lib/theme';
 import { apiErrorMessage } from '../lounge/deletePost';
@@ -93,7 +93,7 @@ export default function WriteNoteSheet({ visible, workId, chapterId, chapterLabe
         editable={!saving}
         placeholder="What did this chapter do to you?"
         placeholderTextColor={PR.body}
-        accessibilityLabel={`Your note on ${chapterLabel}`}
+        accessibilityLabel={`Your note on ${chapterInSentence(chapterLabel)}`}
       />
       <Text style={styles.count} accessibilityLabel={`${body.length} of ${NOTE_MAX} characters`}>{body.length}/{NOTE_MAX}</Text>
       <EmojiTray
@@ -104,7 +104,7 @@ export default function WriteNoteSheet({ visible, workId, chapterId, chapterLabe
         <View style={styles.who} accessibilityRole="radiogroup">
           <RadioRow
             label="Everyone"
-            detail={`Readers who have reached ${chapterLabel}`}
+            detail={`Readers who have reached ${chapterInSentence(chapterLabel)}`}
             selected={!isPrivate}
             onPress={() => setIsPrivate(false)}
             disabled={saving}

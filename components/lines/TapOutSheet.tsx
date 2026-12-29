@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import {
-  chapterLabel, linesErrorKind, NOTE_MAX, TAP_OUT_REASONS, type LinesOn, type TapOutReason,
+  chapterInSentence, chapterLabel, linesErrorKind, NOTE_MAX, TAP_OUT_REASONS, type LinesOn, type TapOutReason,
 } from '../../lib/lines';
 import { saveTapOut } from '../../lib/linesStore';
 import { PR } from '../../lib/playroomPage';
@@ -26,6 +26,7 @@ export default function TapOutSheet({ visible, lines, onClose, onSaved }: {
 
   const chapterId = picked ?? lines.progress?.chapterId ?? null;
   const label = chapterLabel(lines.chapters, chapterId);
+  const inSentence = label ? chapterInSentence(label) : 'that chapter';
 
   const save = async (termsDone = false) => {
     if (!chapterId || !label || !reason || saving) return;
@@ -107,8 +108,8 @@ export default function TapOutSheet({ visible, lines, onClose, onSaved }: {
       />
 
       <Text style={ui.hint}>
-        Readers who have reached {label ?? 'that chapter'} will see your name, reason and note. This unlocks the notes
-        up to {label ?? 'that chapter'}, spoilers included. If the book is in your library, it's marked Did Not Finish. You
+        Readers who have reached {inSentence} will see your name, reason and note. This unlocks the notes
+        up to {inSentence}, spoilers included. If the book is in your library, it's marked Did Not Finish. You
         can undo it any time.
       </Text>
       <InlineError text={error} />

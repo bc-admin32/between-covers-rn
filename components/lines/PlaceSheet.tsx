@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Text } from 'react-native';
-import { asksBeforeJump, chaptersAhead, type LinesChapter, type LinesOn } from '../../lib/lines';
+import { asksBeforeJump, chapterInSentence, chaptersAhead, type LinesChapter, type LinesOn } from '../../lib/lines';
 import { savePlace } from '../../lib/linesStore';
 import { PR } from '../../lib/playroomPage';
 import { InlineError, LinesSheet, RadioRow, ui } from './LinesUI';
@@ -9,9 +9,10 @@ import { InlineError, LinesSheet, RadioRow, ui } from './LinesUI';
 // goes straight on.
 export function confirmJump(chapters: LinesChapter[], target: LinesChapter, go: () => void): void {
   if (!asksBeforeJump(chapters, target.id)) { go(); return; }
+  const name = chapterInSentence(target.label);
   Alert.alert(
-    `Jump ahead to ${target.label}?`,
-    `This unlocks ${chaptersAhead(chapters, target.id)} more chapters. Their notes will have spoilers for everything up to ${target.label}.`,
+    `Jump ahead to ${name}?`,
+    `This unlocks ${chaptersAhead(chapters, target.id)} more chapters. Their notes will have spoilers for everything up to ${name}.`,
     [{ text: 'Not yet', style: 'cancel' }, { text: 'Unlock them', onPress: go }],
   );
 }

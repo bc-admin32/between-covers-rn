@@ -133,6 +133,12 @@ export function chapterLabel(chapters: readonly LinesChapter[], id: string | nul
   return chapters.find((c) => c.id === id)?.label ?? null;
 }
 
+// The label inside a sentence: "You've finished the Prologue." The chapter
+// list and pickers show the label as it is.
+export function chapterInSentence(label: string): string {
+  return /^(prologue|epilogue)$/i.test(label.trim()) ? `the ${label.trim()}` : label;
+}
+
 // How many chapters setting her place to targetId would open beyond what is
 // open now. Zero or less: nothing new opens.
 export function chaptersAhead(chapters: readonly LinesChapter[], targetId: string): number {

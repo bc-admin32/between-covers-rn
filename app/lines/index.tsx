@@ -9,8 +9,8 @@ import { LINES_TAGLINE } from '../../components/lines/LinesEntryRow';
 import { LinesButton, LinesMessage, LinesSuspended, useLinesToast, ui } from '../../components/lines/LinesUI';
 import PlaceSheet, { confirmJump } from '../../components/lines/PlaceSheet';
 import TapOutSheet from '../../components/lines/TapOutSheet';
-import RoomHeader, { PlayRoomStatusStrip } from '../../components/playroom/RoomHeader';
-import { asksBeforeJump, chapterCountLine, chapterLabel, linesErrorKind, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
+import RoomHeader, { RoomPinnedTop } from '../../components/playroom/RoomHeader';
+import { asksBeforeJump, chapterCountLine, chapterInSentence, chapterLabel, linesErrorKind, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
 import { reloadLines, savePlace, saveUndoTapOut, useLines } from '../../lib/linesStore';
 import { PR } from '../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
@@ -37,12 +37,12 @@ export default function LinesScreen() {
 
   return (
     <View style={styles.page}>
-      <PlayRoomStatusStrip height={insets.top} />
+      <RoomPinnedTop statusBarHeight={insets.top} room="The Lounge" irisFrom="lines" />
       <ScrollView
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={PR.rose} />}
       >
-        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" />
+        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" topPinned />
         {content}
       </ScrollView>
       <FloatingBackButton tone="playroom" />
@@ -92,7 +92,7 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
     if (needsAccount()) return;
     const unlock = () => { run(() => savePlace(book.workId, c.id), () => placeSaved(c.id)); };
     if (asksBeforeJump(chapters, c.id)) { confirmJump(chapters, c, unlock); return; }
-    Alert.alert(`Finished ${c.label}?`, 'Setting your place here unlocks every chapter up to it.', [
+    Alert.alert(`Finished ${chapterInSentence(c.label)}?`, 'Setting your place here unlocks every chapter up to it.', [
       { text: 'Not yet', style: 'cancel' },
       { text: "Yes, I've finished it", onPress: unlock },
     ]);
@@ -128,11 +128,11 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
           </>
         ) : (
           <>
-            <Text style={styles.place}>{placeLabel ? `You've finished ${placeLabel}.` : "You haven't set your place yet."}</Text>
+            <Text style={styles.place}>{placeLabel ? `You've finished ${chapterInSentence(placeLabel)}.` : "You haven't set your place yet."}</Text>
             {tappedOut && (
               <View style={styles.tapped}>
                 <Text style={styles.tappedText}>
-                  You tapped out{tappedLabel ? ` at ${tappedLabel}` : ''} · {reasonLabel(tappedOut.reason)}
+                  You tapped out{tappedLabel ? ` at ${chapterInSentence(tappedLabel)}` : ''} · {reasonLabel(tappedOut.reason)}
                 </Text>
                 {!!tappedOut.note && <Text style={ui.hint}>{tappedOut.note}</Text>}
               </View>

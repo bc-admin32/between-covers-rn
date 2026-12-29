@@ -16,6 +16,7 @@ import { useGuest } from '../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../lib/theme';
 import { parseLocalDate, formatFullDate } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
+import { withoutBold } from '../../../lib/plainText';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
 import LinesEntryRow from '../../../components/lines/LinesEntryRow';
 import PillowTalk from '../../../components/playroom/PillowTalk';
@@ -414,7 +415,7 @@ export default function LoungeScreen() {
             {!!bookClub.body && (
               <Text style={styles.cardDescription} numberOfLines={4}>
                 <Text style={styles.bookClubOpenerBy}>{bookClub.authorName ?? 'Iris'}: </Text>
-                {bookClub.body}
+                {withoutBold(bookClub.body)}
               </Text>
             )}
             <View style={styles.cardFooter}>
@@ -551,7 +552,7 @@ export default function LoungeScreen() {
                             {option.label}
                           </Text>
                         </View>
-                        <Text style={[styles.pollResultPct, isSelected && styles.pollResultPctSelected]}>
+                        <Text style={[styles.pollResultPct, isSelected && styles.pollResultPctSelected]} numberOfLines={1}>
                           {safePct}%
                         </Text>
                       </View>
@@ -719,7 +720,7 @@ const styles = StyleSheet.create({
   pollResultDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: '#B83255', flexShrink: 0 },
   pollResultLabel: { fontSize: 13, color: '#3A2C28', flex: 1, minWidth: 0 },
   pollResultLabelSelected: { color: '#B83255', fontWeight: '700' },
-  pollResultPct: { fontSize: 12, fontWeight: '600', color: '#B09A7E', flexShrink: 0, width: 44, textAlign: 'right' },
+  pollResultPct: { fontSize: 12, fontWeight: '600', color: '#B09A7E', flexShrink: 0, minWidth: 44, textAlign: 'right' },
   pollResultPctSelected: { color: '#B83255' },
   pollBar: { height: 8, borderRadius: 4, backgroundColor: '#F0EDE4', overflow: 'hidden', flexDirection: 'row' },
   pollBarFill: { height: 8 },
