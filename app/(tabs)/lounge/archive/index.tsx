@@ -8,7 +8,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet } from '../../../../lib/api';
 import { spacing, radius, colors } from '../../../../lib/theme';
-import { parseLocalDate } from '../../../../lib/dateUtils';
+import { formatWeekRange } from '../../../../lib/dateUtils';
 
 type ArchiveThread = {
   threadId: string;
@@ -51,12 +51,6 @@ function collectBookClubs(res: ArchiveResponse): ArchiveBookClub[] {
     out.push(club);
   }
   return out;
-}
-
-function formatWeekRange(startDate: string, endDate: string): string {
-  const start = parseLocalDate(startDate);
-  const end = parseLocalDate(endDate);
-  return `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { day: 'numeric' })}, ${end.getFullYear()}`;
 }
 
 function getThreadStyle(type: ArchiveThread['sectionType']) {

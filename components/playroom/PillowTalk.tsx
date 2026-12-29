@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../lib/theme';
-import { parseLocalDate } from '../../lib/dateUtils';
+import { formatWeekRange } from '../../lib/dateUtils';
 import { CaretDown, CaretUp } from '../icons';
 import { withoutBold } from '../../lib/plainText';
 import LinesEntryRow, { LinesEntryLink } from '../lines/LinesEntryRow';
@@ -26,12 +26,6 @@ export type PollState = {
   onSelect: (optionId: string) => void;
   onVote: (pollId: string, optionId: string) => void;
 };
-
-function formatWeekRange(startDate: string, endDate: string): string {
-  const start = parseLocalDate(startDate);
-  const end = parseLocalDate(endDate);
-  return `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { day: 'numeric' })}, ${end.getFullYear()}`;
-}
 
 // "😈 Unhinged & Unapologetic" → { emoji: "😈", title: "Unhinged & Unapologetic" }.
 // The prompt has no emoji field; it's the start of the title. A first word

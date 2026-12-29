@@ -8,6 +8,16 @@ export function parseLocalEndOfDay(iso: string): Date {
   return new Date(y, m - 1, d, 23, 59, 59, 999);
 }
 
+// A Lounge week: "December 7 – 13, 2026", or with both months when it crosses
+// into a new one: "December 28 – January 3, 2027".
+export function formatWeekRange(startDate: string, endDate: string): string {
+  const start = parseLocalDate(startDate);
+  const end = parseLocalDate(endDate);
+  const monthDay = (d: Date) => d.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
+  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear();
+  return `${monthDay(start)} – ${sameMonth ? end.getDate() : monthDay(end)}, ${end.getFullYear()}`;
+}
+
 // Formats an ISO timestamp as "May 30, 2026" — full month name, day without
 // leading zero, year. Used for human-readable dates in user-facing copy.
 export function formatFullDate(iso: string): string {

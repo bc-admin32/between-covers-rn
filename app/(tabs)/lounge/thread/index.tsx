@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import { apiGet, apiPost, hasSession } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
+import { boldParts } from '../../../../lib/plainText';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { EmojiTray } from '../../../../components/lounge/EmojiTray';
 import PostMenu from '../../../../components/lounge/PostMenu';
@@ -639,7 +640,11 @@ export default function LoungeThreadScreen() {
               <Text style={styles.threadCardTime}>{timeAgo(thread.createdAt)}</Text>
             </View>
           </View>
-          {thread.body && <Text style={styles.threadCardBody}>{thread.body}</Text>}
+          {thread.body && (
+            <Text style={styles.threadCardBody}>
+              {boldParts(thread.body).map((part, i) => (part.bold ? <Text key={i} style={styles.threadCardBold}>{part.text}</Text> : part.text))}
+            </Text>
+          )}
         </View>
         <View style={styles.threadDivider} />
         {replies.length === 0 ? (
@@ -796,6 +801,7 @@ const styles = StyleSheet.create({
   threadCardAuthorName: { fontSize: 12, fontFamily: 'Nunito_700Bold', color: '#B83255' },
   threadCardAuthorNameIris: { color: '#9B6B9B' },
   threadCardTime: { fontSize: 11, color: '#C4A882', fontFamily: 'Nunito_400Regular' },
+  threadCardBold: { fontFamily: 'Nunito_700Bold_Italic' },
   threadCardBody: { fontSize: 14, color: '#3A2C28', fontFamily: 'Nunito_400Regular_Italic', lineHeight: 21 },
   replies: { flex: 1 },
   repliesContent: { paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: 120 },

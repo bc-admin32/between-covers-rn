@@ -14,7 +14,7 @@ import {
 } from '../../../lib/loungeCache';
 import { useGuest } from '../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../lib/theme';
-import { parseLocalDate, formatFullDate } from '../../../lib/dateUtils';
+import { parseLocalDate, formatFullDate, formatWeekRange } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
 import { withoutBold } from '../../../lib/plainText';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
@@ -62,12 +62,6 @@ type LoungeData = {
 // the PlayRoom home can start the fetch. resetLoungeCache is re-exported here
 // because signOut() and landAfterAuth import it from this route.
 export { resetLoungeCache };
-
-function formatWeekRange(startDate: string, endDate: string): string {
-  const start = parseLocalDate(startDate);
-  const end = parseLocalDate(endDate);
-  return `${start.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })} – ${end.toLocaleDateString('en-US', { day: 'numeric' })}, ${end.getFullYear()}`;
-}
 
 function formatMonth(startDate: string): string {
   return parseLocalDate(startDate).toLocaleDateString('en-US', { month: 'long' });
