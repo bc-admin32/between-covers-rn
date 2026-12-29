@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, Image, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Alert,
@@ -8,8 +8,9 @@ import FloatingBackButton from '../../components/FloatingBackButton';
 import VerdictRating, { Verdict } from '../../components/rating/VerdictRating';
 import RatingInfoButton from '../../components/rating/RatingInfoButton';
 import TagBookModal from '../../components/tag/TagBookModal';
+import LinesEntryRow from '../../components/lines/LinesEntryRow';
 import AffiliateDisclosure from '../../components/AffiliateDisclosure';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
 import * as Haptics from 'expo-haptics';
 import * as WebBrowser from 'expo-web-browser';
@@ -18,6 +19,8 @@ import { apiGet, apiPost, apiPatch, apiDelete, hasSession } from '../../lib/api'
 import { getGuestBook, saveGuestBook, updateGuestBookStatus, removeGuestBook } from '../../lib/guest';
 import { useGuest } from '../../lib/useGuest';
 import { track } from '../../lib/analytics';
+import { useBookOfMonthId } from '../../lib/cozyLayout';
+import { takeLibraryChange } from '../../lib/linesStore';
 import { LIBRARY_STATUSES, LIBRARY_STATUS_LABELS, type LibraryStatus } from '../../lib/libraryStatus';
 import { maybeRequestReview } from '../../lib/reviewPrompt';
 import { getFinishedBookPromptEnabled } from '../../lib/finishedBookPromptPreference';
@@ -94,6 +97,7 @@ export default function BookDetailsScreen() {
   const [savingRating, setSavingRating] = useState(false);
   const [tagModalVisible, setTagModalVisible] = useState(false);
   const { requireAccount } = useGuest();
+  const bookOfMonthId = useBookOfMonthId();
 
   useEffect(() => {
     async function load() {
@@ -128,6 +132,21 @@ export default function BookDetailsScreen() {
     if (workId) load();
     else setLoaded(true);
   }, [workId]);
+
+  // Back from Between the Lines after tapping out (or undoing it): the server
+  // changed this book's library status, so read it again.
+  useFocusEffect(useCallback(() => {
+    if (!workId || !takeLibraryChange(workId)) return;
+    const seq = tapSeq.current;
+    apiGet<BookDetailResponse>(`/library/${workId}`)
+      .then((res) => {
+        // A status she has tapped since wins.
+        if (seq !== tapSeq.current) return;
+        confirmedStatus.current = res.libraryItem?.status ?? null;
+        setData((prev) => (prev ? { ...prev, libraryItem: res.libraryItem } : prev));
+      })
+      .catch(() => {});
+  }, [workId]));
 
   function enqueueWrite(task: () => Promise<void>) {
     const next = writeChain.current.then(task);
@@ -414,6 +433,9 @@ export default function BookDetailsScreen() {
             <Text style={styles.author} selectable>{work.primaryAuthor}</Text>
           </View>
 
+          {/* The current Book of the Month only. */}
+          {!!workId && workId === bookOfMonthId && <LinesEntryRow workId={workId} style={styles.linesRow} />}
+
           {/* LIBRARY STATUS */}
           {libraryItem ? (
             <View style={styles.statusSection}>
@@ -627,6 +649,7 @@ const styles = StyleSheet.create({
   noCover: { backgroundColor: '#D7E2E9', alignItems: 'center', justifyContent: 'center' },
   noCoverText: { fontSize: 12, color: '#A9C0D4', fontStyle: 'italic' },
   content: { backgroundColor: '#F0EDE4', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingTop: 64, paddingHorizontal: spacing.lg, marginTop: -1 },
+  linesRow: { marginBottom: spacing.lg },
   titleSection: { alignItems: 'center', marginBottom: spacing.lg },
   title: { fontSize: 28, fontWeight: '600', fontStyle: 'italic', color: '#0F2A48', textAlign: 'center', lineHeight: 34 },
   series: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, textTransform: 'uppercase', color: '#A9C0D4', marginTop: 4 },

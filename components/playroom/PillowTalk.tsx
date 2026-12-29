@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { spacing } from '../../lib/theme';
 import { parseLocalDate } from '../../lib/dateUtils';
 import { CaretDown, CaretUp } from '../icons';
+import LinesEntryRow from '../lines/LinesEntryRow';
 import type { PollOption, Section } from '../../app/(tabs)/lounge/index';
 
 // Pillow Talk: the Lounge tab's page in PlayRoom months. The Lounge screen
@@ -266,11 +267,10 @@ export default function PillowTalk({
 
         {/* COMMUNITY READ — last */}
         {bookClub?.threadId && bookClub.book && (
-          <TouchableOpacity
-            style={[styles.card, styles.readCard]}
-            activeOpacity={0.85}
-            onPress={openBookClub}
-          >
+          <View style={[styles.card, styles.readCard]}>
+          {/* The discussion and Between the Lines are separate buttons, so
+              screen readers reach both. */}
+          <TouchableOpacity style={styles.readCardMain} activeOpacity={0.85} onPress={openBookClub} accessibilityRole="button">
             <View style={styles.cardHeaderRow}>
               <Text style={styles.eyebrow}>Community Read</Text>
               {!bookClub.isOpen && <Text style={styles.cardFoot}>Discussion closed</Text>}
@@ -284,6 +284,8 @@ export default function PillowTalk({
             )}
             {!!replies(bookClub.replyCount) && <Text style={styles.cardFoot}>{replies(bookClub.replyCount)}</Text>}
           </TouchableOpacity>
+          <LinesEntryRow workId={bookClub.book.workId} style={styles.linesRow} />
+          </View>
         )}
 
         <View style={{ height: spacing.xl }} />
@@ -334,7 +336,9 @@ const styles = StyleSheet.create({
   irisCard: { borderColor: IRIS_BORDER, backgroundColor: IRIS_BG },
   threadCard: { backgroundColor: THREAD_BG },
   pollCard: { backgroundColor: POLL_BG },
-  readCard: { borderColor: READ_BORDER, backgroundColor: READ_BG },
+  readCard: { borderColor: READ_BORDER, backgroundColor: READ_BG, padding: 0 },
+  readCardMain: { padding: spacing.lg },
+  linesRow: { marginHorizontal: spacing.md, marginBottom: spacing.md },
   eyebrow: { fontSize: 10, letterSpacing: 2, textTransform: 'uppercase', color: ROSE, fontFamily: 'Nunito_700Bold' },
   readingStrip: { flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: spacing.md, marginBottom: spacing.md, padding: 10, borderRadius: 14, backgroundColor: READ_BG, borderWidth: 1, borderColor: READ_BORDER },
   stripCover: { width: 36, height: 54, borderRadius: 4 },

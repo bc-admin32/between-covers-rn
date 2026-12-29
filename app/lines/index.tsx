@@ -1,0 +1,204 @@
+import { useState } from 'react';
+import { Alert, RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image } from 'expo-image';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import FloatingBackButton from '../../components/FloatingBackButton';
+import { CaretRight, LockSimple } from '../../components/icons';
+import { LINES_TAGLINE } from '../../components/lines/LinesEntryRow';
+import { LinesButton, LinesMessage, LinesSuspended, useLinesToast, ui } from '../../components/lines/LinesUI';
+import PlaceSheet, { confirmJump } from '../../components/lines/PlaceSheet';
+import TapOutSheet from '../../components/lines/TapOutSheet';
+import RoomHeader, { PlayRoomStatusStrip } from '../../components/playroom/RoomHeader';
+import { asksBeforeJump, chapterCountLine, chapterLabel, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
+import { savePlace, saveUndoTapOut, useLines } from '../../lib/linesStore';
+import { PR } from '../../lib/playroomPage';
+import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
+import { radius, spacing } from '../../lib/theme';
+import { useGuest } from '../../lib/useGuest';
+
+// Between the Lines: the Book of the Month's chapters and the reader's place.
+//   /lines?workId=
+export default function LinesScreen() {
+  const insets = useSafeAreaInsets();
+  useLightStatusBarWhileFocused();
+  const { workId = '' } = useLocalSearchParams<{ workId: string }>();
+  const { lines, error, refreshing, refresh } = useLines(workId);
+  const [toast, showToast] = useLinesToast();
+
+  let content;
+  if (error === 'suspended') content = <LinesSuspended />;
+  else if (lines?.enabled) content = <Chapters lines={lines} onToast={showToast} />;
+  else if (error) {
+    content = <LinesMessage title="Couldn't load the chapters." body="Check your connection and try again." action={{ label: 'Try again', onPress: refresh }} />;
+  } else if (lines || !workId) {
+    content = <LinesMessage title="Nothing here right now." body="Between the Lines isn't open for this book. Check back with the next Book of the Month." />;
+  } else content = <LinesMessage />;
+
+  return (
+    <View style={styles.page}>
+      <PlayRoomStatusStrip height={insets.top} />
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={PR.rose} />}
+      >
+        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" />
+        {content}
+      </ScrollView>
+      <FloatingBackButton tone="playroom" />
+      {toast}
+    </View>
+  );
+}
+
+function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: string) => void }) {
+  const router = useRouter();
+  const { isGuest, requireAccount } = useGuest();
+  const [placeOpen, setPlaceOpen] = useState(false);
+  const [tapOutOpen, setTapOutOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const { book, chapters, progress, tappedOut } = lines;
+  const placeLabel = chapterLabel(chapters, progress?.chapterId);
+  const tappedLabel = chapterLabel(chapters, tappedOut?.chapterId);
+  const needsAccount = () => requireAccount('library', { source: 'book_club' });
+
+  const placeSaved = (chapterId: string | null) => {
+    const label = chapterLabel(chapters, chapterId);
+    onToast(label ? `Your place: ${label}.` : 'Your place is back at the start.');
+  };
+
+  const run = async (action: () => Promise<void>, done: () => void) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await action();
+      done();
+    } catch {
+      onToast("That didn't go through. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openChapter = (c: LinesChapter) => {
+    if (!c.locked) {
+      router.push(`/lines/chapter?workId=${encodeURIComponent(book.workId)}&chapterId=${encodeURIComponent(c.id)}` as any);
+      return;
+    }
+    if (needsAccount()) return;
+    const unlock = () => { run(() => savePlace(book.workId, c.id), () => placeSaved(c.id)); };
+    if (asksBeforeJump(chapters, c.id)) { confirmJump(chapters, c, unlock); return; }
+    Alert.alert(`Finished ${c.label}?`, 'Setting your place here unlocks every chapter up to it.', [
+      { text: 'Not yet', style: 'cancel' },
+      { text: "Yes, I've finished it", onPress: unlock },
+    ]);
+  };
+
+  const undo = () => Alert.alert(
+    'Pick this book back up?',
+    'Your Tapped Out reason and note will be removed. Your place stays where it is.',
+    [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Pick it back up', onPress: () => { run(() => saveUndoTapOut(book.workId), () => onToast('Welcome back to the story.')); } },
+    ],
+  );
+
+  return (
+    <>
+      <View style={styles.bookCard}>
+        <View style={styles.bookRow}>
+          {book.coverUrl
+            ? <Image source={{ uri: book.coverUrl }} style={styles.cover} contentFit="cover" cachePolicy="memory-disk" />
+            : <View style={[styles.cover, styles.coverEmpty]} />}
+          <View style={styles.bookText}>
+            <Text style={ui.label}>Book of the Month</Text>
+            <Text style={styles.bookTitle}>{book.title}</Text>
+            {!!book.author && <Text style={ui.hint}>by {book.author}</Text>}
+          </View>
+        </View>
+
+        {isGuest === true ? (
+          <>
+            <Text style={ui.hint}>Create an account to set your place, unlock chapters and join in.</Text>
+            <LinesButton label="Join in" onPress={needsAccount} />
+          </>
+        ) : (
+          <>
+            <Text style={styles.place}>{placeLabel ? `You've finished ${placeLabel}.` : "You haven't set your place yet."}</Text>
+            {tappedOut && (
+              <View style={styles.tapped}>
+                <Text style={styles.tappedText}>
+                  You tapped out{tappedLabel ? ` at ${tappedLabel}` : ''} · {reasonLabel(tappedOut.reason)}
+                </Text>
+                {!!tappedOut.note && <Text style={ui.hint}>{tappedOut.note}</Text>}
+              </View>
+            )}
+            <LinesButton label={placeLabel ? 'Change my place' : 'Set my place'} onPress={() => setPlaceOpen(true)} disabled={busy} />
+            {tappedOut
+              ? <LinesButton label="Pick it back up" tone="outline" onPress={undo} busy={busy} />
+              : <LinesButton label="Tapped Out" tone="outline" onPress={() => setTapOutOpen(true)} disabled={busy} />}
+          </>
+        )}
+      </View>
+
+      {chapters.map((c) => {
+        const countLine = chapterCountLine(c);
+        const here = c.id === progress?.chapterId;
+        return (
+          <TouchableOpacity
+            key={c.id}
+            style={[styles.row, c.locked && styles.rowLocked, here && styles.rowHere]}
+            onPress={() => openChapter(c)}
+            disabled={busy}
+            accessibilityRole="button"
+            accessibilityLabel={[c.label, c.locked && 'locked', here && 'your place', countLine].filter(Boolean).join(', ')}
+            accessibilityHint={c.locked ? 'Sets your place here if you have finished it' : 'Opens the notes'}
+          >
+            <View style={styles.rowText}>
+              <Text style={styles.rowLabel}>{c.label}</Text>
+              {!!countLine && <Text style={styles.rowCount}>{countLine}</Text>}
+              {here && <Text style={styles.here}>Your place</Text>}
+            </View>
+            {c.locked
+              ? <LockSimple size={18} color={PR.body} />
+              : <CaretRight size={16} color={PR.rose} weight="bold" />}
+          </TouchableOpacity>
+        );
+      })}
+
+      <PlaceSheet
+        visible={placeOpen}
+        lines={lines}
+        onClose={() => setPlaceOpen(false)}
+        onSaved={(id) => { setPlaceOpen(false); placeSaved(id); }}
+      />
+      <TapOutSheet
+        visible={tapOutOpen}
+        lines={lines}
+        onClose={() => setTapOutOpen(false)}
+        onSaved={() => { setTapOutOpen(false); onToast('Tapped out. Your library is updated.'); }}
+      />
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: PR.pageBg },
+  bookCard: { marginHorizontal: spacing.md, marginBottom: spacing.md, padding: spacing.md, gap: 12, borderRadius: 20, borderWidth: 1, borderColor: PR.cardBorder, backgroundColor: PR.card },
+  bookRow: { flexDirection: 'row', gap: spacing.md },
+  cover: { width: 64, height: 96, borderRadius: 6 },
+  coverEmpty: { backgroundColor: PR.coverBg },
+  bookText: { flex: 1, justifyContent: 'center' },
+  bookTitle: { fontSize: 23, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic' },
+  place: { fontSize: 15, color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  tapped: { gap: 4, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: PR.pinkBorder, backgroundColor: PR.blush },
+  tappedText: { fontSize: 14, color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginHorizontal: spacing.md, marginBottom: 8, paddingHorizontal: spacing.md, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: PR.cardBorder, backgroundColor: PR.card },
+  rowLocked: { backgroundColor: 'transparent' },
+  rowHere: { borderColor: PR.rose },
+  rowText: { flex: 1 },
+  rowLabel: { fontSize: 16, color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  rowCount: { fontSize: 13, color: PR.body, fontFamily: 'Nunito_600SemiBold', marginTop: 2 },
+  here: { fontSize: 12, color: PR.rose, fontFamily: 'Nunito_700Bold', marginTop: 2 },
+});

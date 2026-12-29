@@ -17,6 +17,7 @@ import { spacing, radius, colors } from '../../../lib/theme';
 import { parseLocalDate, formatFullDate } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
+import LinesEntryRow from '../../../components/lines/LinesEntryRow';
 import PillowTalk from '../../../components/playroom/PillowTalk';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
 
@@ -435,6 +436,7 @@ export default function LoungeScreen() {
                 <Text style={styles.primaryButtonText}>{bookClub.isOpen ? 'Join the discussion' : 'Read the discussion'}</Text>
               </TouchableOpacity>
             </View>
+            <LinesEntryRow workId={bookClub.book.workId} style={{ marginTop: spacing.md }} />
           </View>
         )}
 
