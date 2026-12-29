@@ -72,7 +72,7 @@ function Chapters({ lines, sheet, setSheet, onToast }: {
 
   const placeSaved = (chapterId: string | null) => {
     const label = chapterLabel(chapters, chapterId);
-    onToast(label ? `Your place: ${label}.` : 'Your place is back at the start.');
+    onToast(label ? `Last chapter finished: ${label}.` : 'Your place is back at the start.');
   };
 
   const run = async (action: () => Promise<void>, done: () => void) => {
@@ -136,6 +136,12 @@ function Chapters({ lines, sheet, setSheet, onToast }: {
         ) : (
           <>
             <Text style={styles.place}>{placeLabel ? `You've finished ${chapterInSentence(placeLabel)}.` : "You haven't set your place yet."}</Text>
+            {finalWord && !finalWord.locked && (
+              <TouchableOpacity style={styles.finished} onPress={() => openNotes(finalWord.id)} accessibilityRole="button">
+                <Text style={styles.finishedText}>You finished! Go to The Final Word</Text>
+                <CaretRight size={16} color={PR.rose} weight="bold" />
+              </TouchableOpacity>
+            )}
             {tappedOut && (
               <View style={styles.tapped}>
                 <Text style={styles.tappedText}>
@@ -164,13 +170,13 @@ function Chapters({ lines, sheet, setSheet, onToast }: {
             onPress={() => openChapter(c)}
             disabled={busy}
             accessibilityRole="button"
-            accessibilityLabel={[c.label, c.locked && 'locked', here && 'your place', countLine].filter(Boolean).join(', ')}
+            accessibilityLabel={[c.label, c.locked && 'locked', here && 'last chapter finished', countLine].filter(Boolean).join(', ')}
             accessibilityHint={c.locked ? 'Sets your place here if you have finished it' : 'Opens the notes'}
           >
             <View style={styles.rowText}>
               <Text style={styles.rowLabel}>{c.label}</Text>
               {!!countLine && <Text style={styles.rowCount}>{countLine}</Text>}
-              {here && <Text style={styles.here}>Your place</Text>}
+              {here && <Text style={styles.here}>Last chapter finished</Text>}
             </View>
             {c.locked
               ? <LockSimple size={18} color={PR.body} />
@@ -234,6 +240,8 @@ const styles = StyleSheet.create({
   bookText: { flex: 1, justifyContent: 'center' },
   bookTitle: { fontSize: 23, lineHeight: 28, color: PR.heading, fontFamily: 'Cormorant_700Bold_Italic' },
   place: { fontSize: 15, color: PR.heading, fontFamily: 'Nunito_700Bold' },
+  finished: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, paddingHorizontal: 12, paddingVertical: 10, borderRadius: radius.md, borderWidth: 1, borderColor: PR.pinkBorder, backgroundColor: PR.blush },
+  finishedText: { flex: 1, fontSize: 15, color: PR.rose, fontFamily: 'Nunito_700Bold' },
   tapped: { gap: 4, padding: 12, borderRadius: radius.md, borderWidth: 1, borderColor: PR.pinkBorder, backgroundColor: PR.blush },
   tappedText: { fontSize: 14, color: PR.heading, fontFamily: 'Nunito_700Bold' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, marginHorizontal: spacing.md, marginBottom: 8, paddingHorizontal: spacing.md, paddingVertical: 12, borderRadius: radius.md, borderWidth: 1, borderColor: PR.cardBorder, backgroundColor: PR.card },

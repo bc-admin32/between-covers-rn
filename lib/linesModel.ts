@@ -169,7 +169,7 @@ export function asksBeforeJump(chapters: readonly LinesChapter[], targetId: stri
 // reactions are waiting, and nothing at zero.
 export function chapterCountLine(c: LinesChapter): string | null {
   if (c.locked) return c.noteCount > 0 ? `${c.noteCount} ${c.noteCount === 1 ? 'reaction' : 'reactions'} waiting` : null;
-  if (c.noteCount === 0) return 'No notes yet';
+  if (c.noteCount === 0) return 'Be the first to share';
   return `${c.noteCount} ${c.noteCount === 1 ? 'note' : 'notes'}`;
 }
 

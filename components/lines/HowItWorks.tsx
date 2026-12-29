@@ -14,9 +14,9 @@ const SEEN_KEY = 'bc_lines_welcome_seen';
 const WELCOME_DELAY_MS = 500;
 
 const STEPS = [
-  { name: 'Before We Begin', text: 'Join the conversation before you start.' },
-  { name: 'Update My Progress', text: "Select the last chapter you've finished to unlock conversations." },
-  { name: 'Read & React', text: 'Share your thoughts without spoilers from future chapters.' },
+  { name: 'Before We Begin', text: 'Share your first impressions.' },
+  { name: 'Update My Progress', text: "Select the last chapter you've finished." },
+  { name: 'Read & React', text: 'Unlock chapter conversations as you read.' },
   { name: 'Tapped Out', text: 'Not your book? Tell us where you stopped.' },
   { name: 'The Final Word', text: 'Finish the book to unlock the full discussion.' },
 ];
