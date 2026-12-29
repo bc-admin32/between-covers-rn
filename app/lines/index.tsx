@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import FloatingBackButton from '../../components/FloatingBackButton';
 import { CaretRight, LockSimple } from '../../components/icons';
 import { LINES_TAGLINE } from '../../components/lines/LinesEntryRow';
+import HowItWorks from '../../components/lines/HowItWorks';
 import { LinesButton, LinesMessage, LinesSuspended, useLinesToast, ui } from '../../components/lines/LinesUI';
 import PlaceSheet, { confirmJump } from '../../components/lines/PlaceSheet';
 import TapOutSheet from '../../components/lines/TapOutSheet';
@@ -109,6 +110,7 @@ function Chapters({ lines, onToast }: { lines: LinesOn; onToast: (message: strin
 
   return (
     <>
+      <HowItWorks wait={placeOpen || tapOutOpen} />
       <View style={styles.bookCard}>
         <View style={styles.bookRow}>
           {book.coverUrl

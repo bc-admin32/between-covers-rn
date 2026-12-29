@@ -106,7 +106,8 @@ export function LinesSheet({ visible, title, subtitle, onClose, locked = false, 
           <View style={ui.handle} />
           <View style={ui.sheetHeader}>
             <View style={ui.sheetHeading}>
-              <Text style={ui.sheetTitle} accessibilityRole="header">{title}</Text>
+              {/* It stays put while the sheet scrolls, so very large text stops growing here. */}
+              <Text style={ui.sheetTitle} accessibilityRole="header" maxFontSizeMultiplier={1.4}>{title}</Text>
               {!!subtitle && <Text style={ui.sheetSubtitle}>{subtitle}</Text>}
             </View>
             <TouchableOpacity style={ui.close} onPress={close} disabled={locked} accessibilityRole="button" accessibilityLabel="Close">
