@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { apiGet, apiPost, hasSession } from '../../../../lib/api';
 import { useGuest } from '../../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../../lib/theme';
+import { EmojiTray } from '../../../../components/lounge/EmojiTray';
 import PostMenu from '../../../../components/lounge/PostMenu';
 import { FORMER_MEMBER_ID, FORMER_MEMBER_NAME } from '../../../../components/lounge/formerMember';
 import { OptimizedImage } from '../../../../components/OptimizedImage';
@@ -27,7 +28,6 @@ import {
   apiErrorMessage, apiErrorStatus, confirmDeletePost, deletePost, COMMENT_DELETED_MESSAGE,
 } from '../../../../components/lounge/deletePost';
 
-const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
 type Reaction = { emoji: string; count: number; reactedByMe: boolean };
 // spoiler: the quoted reply is a spoiler — bodySnippet is never sent or shown.
@@ -244,17 +244,7 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onHidden, onBl
         </View>
 
         {showEmojiTray && (
-          <View style={styles.emojiTray}>
-            {EMOJI_TRAY.map((emoji) => (
-              <TouchableOpacity
-                key={emoji}
-                style={styles.emojiButton}
-                onPress={() => { onReact(reply.replyId, emoji); setShowEmojiTray(false); }}
-              >
-                <Text style={styles.emojiText}>{emoji}</Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+          <EmojiTray style={styles.emojiTray} onPick={(emoji) => { onReact(reply.replyId, emoji); setShowEmojiTray(false); }} />
         )}
 
         <ReactionBar replyId={reply.replyId} reactions={reply.reactions} onReact={onReact} />
@@ -722,17 +712,7 @@ export default function LoungeThreadScreen() {
           )}
 
           {showEmojiTray && (
-            <View style={styles.composerEmojiTray}>
-              {EMOJI_TRAY.map((emoji) => (
-                <TouchableOpacity
-                  key={emoji}
-                  style={styles.emojiButton}
-                  onPress={() => { setText((prev) => prev + emoji); setShowEmojiTray(false); }}
-                >
-                  <Text style={styles.emojiText}>{emoji}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            <EmojiTray style={styles.composerEmojiTray} onPick={(emoji) => { setText((prev) => prev + emoji); setShowEmojiTray(false); }} />
           )}
 
           {submitError && <Text style={styles.submitError}>{submitError}</Text>}
@@ -842,9 +822,7 @@ const styles = StyleSheet.create({
   replyActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingLeft: spacing.xs, marginBottom: spacing.xs },
   replyActionText: { fontSize: 11, color: '#B09A7E' },
   replyActionDot: { fontSize: 10, color: '#C4A882' },
-  emojiTray: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, padding: spacing.sm, backgroundColor: '#F5F0EB', borderRadius: radius.md, marginBottom: spacing.xs },
-  emojiButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#FDFAF6', alignItems: 'center', justifyContent: 'center' },
-  emojiText: { fontSize: 18 },
+  emojiTray: { padding: spacing.sm, backgroundColor: '#F5F0EB', borderRadius: radius.md, marginBottom: spacing.xs },
   reactionBar: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.xs },
   reactionButton: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, backgroundColor: '#F5F0EB', borderWidth: 1, borderColor: 'transparent' },
   reactionButtonActive: { backgroundColor: 'rgba(184,50,85,0.1)', borderColor: 'rgba(184,50,85,0.35)' },
@@ -877,7 +855,7 @@ const styles = StyleSheet.create({
   replyingToText: { fontSize: 11, color: '#C4A882' },
   replyingToName: { fontWeight: '600', color: '#B83255' },
   replyingToClose: { fontSize: 12, color: '#B09A7E' },
-  composerEmojiTray: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
+  composerEmojiTray: { paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },
   submitError: { fontSize: 12, color: '#B83255', paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
   composerRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm, paddingHorizontal: spacing.sm },
   composerButton: { width: 36, height: 36, borderRadius: 18, backgroundColor: '#F5F0EB', alignItems: 'center', justifyContent: 'center' },
