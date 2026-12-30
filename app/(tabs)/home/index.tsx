@@ -18,6 +18,7 @@ import { normalizeRoute } from '../../../lib/routes';
 import { spacing, radius } from '../../../lib/theme';
 import { VideoView, useVideoPlayer } from 'expo-video';
 import { FeedbackModal } from '../../../components/FeedbackModal';
+import { usePopupOpen } from '../../../lib/popups';
 import GuestPreferencesPrompt from '../../../components/GuestPreferencesPrompt';
 import LiveEventBanner from '../../../components/live/LiveEventBanner';
 import * as LocalAuthentication from 'expo-local-authentication';
@@ -168,6 +169,7 @@ export default function HomeScreen() {
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [isTrialDay6, setIsTrialDay6] = useState(false);
   const [showBiometricPrompt, setShowBiometricPrompt] = useState(false);
+  usePopupOpen(showBiometricPrompt);
   const [biometricLabel, setBiometricLabel] = useState('Biometric');
   const markedRef = useRef(false);
   const overlayOpenRef = useRef(false);

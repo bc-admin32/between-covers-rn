@@ -10,6 +10,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as WebBrowser from 'expo-web-browser';
 import { MovieDetailSheet, type VisualItem } from './media/index';
 import { apiGet } from '../../../lib/api';
+import { usePopupOpen } from '../../../lib/popups';
 import { track } from '../../../lib/analytics';
 import { spacing, radius, colors } from '../../../lib/theme';
 import { parseLocalEndOfDay } from '../../../lib/dateUtils';
@@ -287,6 +288,7 @@ export default function CozyScreen() {
   const [activeRecipe, setActiveRecipe] = useState<VisualItem | null>(null);
   const [activeMovie, setActiveMovie] = useState<VisualItem | null>(null);
   const [movieSheetOpen, setMovieSheetOpen] = useState(false);
+  usePopupOpen(movieSheetOpen || !!activeRecipe);
   const layout = useActiveCozyLayout();
 
   // Last /cozy/home body we rendered, so a focus refetch that returns the

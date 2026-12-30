@@ -16,6 +16,7 @@ import { boldParts } from '../../../../lib/plainText';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { EmojiTray } from '../../../../components/lounge/EmojiTray';
 import PostMenu from '../../../../components/lounge/PostMenu';
+import { useOpenLines } from '../../../../components/lines/LinesEntryRow';
 import { FORMER_MEMBER_ID, FORMER_MEMBER_NAME } from '../../../../components/lounge/formerMember';
 import { OptimizedImage } from '../../../../components/OptimizedImage';
 import {
@@ -291,6 +292,10 @@ export default function LoungeThreadScreen() {
     : null;
   const isBookClub = firstParam(kind) === 'book_club' || thread?.type === 'BOOK_CLUB' || !!thread?.book;
   const clubBook = isBookClub ? (thread?.book ?? routeBook) : null;
+  // The live book's thread, while Between the Lines is available for it: this is
+  // "Before We Begin". Past months' threads are closed and stay Community Read.
+  const openThread = !!thread && thread.status !== 'closed' && thread.closed !== true;
+  const beforeWeBegin = !!useOpenLines(openThread && clubBook ? clubBook.workId : '').open;
   const replySource = isBookClub ? 'book_club' : 'lounge_reply';
   const [text, setText] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -608,7 +613,7 @@ export default function LoungeThreadScreen() {
           <View style={styles.threadCardHeader}>
             <FloatingBackSpot anchor={backAnchor} />
             <Text style={[styles.threadCardLabel, isIrisChat && styles.threadCardLabelIris]}>
-              {isIrisChat ? 'Iris Has Thoughts' : isBookClub ? 'Community Read' : thread.topicLabel ?? 'Discussion'}
+              {isIrisChat ? 'Iris Has Thoughts' : beforeWeBegin ? 'Before We Begin' : isBookClub ? 'Community Read' : thread.topicLabel ?? 'Discussion'}
             </Text>
             {/* Kept (empty at 0) so the space-between header layout doesn't shift. */}
             <Text style={styles.threadCardReplies}>{thread.replyCount > 0 ? `${thread.replyCount} ${thread.replyCount === 1 ? 'reply' : 'replies'}` : ''}</Text>
@@ -637,7 +642,8 @@ export default function LoungeThreadScreen() {
               <Text style={[styles.threadCardAuthorName, authorIsIris && styles.threadCardAuthorNameIris]}>
                 {authorIsIris ? 'Iris' : thread.authorName}
               </Text>
-              <Text style={styles.threadCardTime}>{timeAgo(thread.createdAt)}</Text>
+              {/* Not on Community Read: its opening post is written weeks ahead. */}
+              {!isBookClub && <Text style={styles.threadCardTime}>{timeAgo(thread.createdAt)}</Text>}
             </View>
           </View>
           {thread.body && (
@@ -726,7 +732,11 @@ export default function LoungeThreadScreen() {
           {isBookClub && (
             <View style={styles.composerMeta}>
               <SpoilerToggle value={spoiler} onChange={setSpoiler} disabled={submitting} />
-              <Text style={styles.composerHint}>Mark spoilers so everyone can read at their own pace.</Text>
+              <Text style={styles.composerHint}>
+                {beforeWeBegin
+                  ? 'This is our spoiler-free zone. Save the details for the chapters. 💕'
+                  : 'Mark spoilers so everyone can read at their own pace.'}
+              </Text>
             </View>
           )}
 

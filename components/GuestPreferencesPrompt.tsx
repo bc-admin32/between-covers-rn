@@ -4,10 +4,12 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { SPICE_OPTIONS, TRIGGER_OPTIONS, getGuestPreferences, saveGuestPreferences } from '../lib/guestPreferences';
+import { usePopupOpen } from '../lib/popups';
 import type { ComfortBoundary, GuestPreferences } from '../lib/guestPreferences';
 
 export default function GuestPreferencesPrompt() {
   const [visible, setVisible] = useState(false);
+  usePopupOpen(visible);
   const [spiceLevel, setSpiceLevel] = useState<GuestPreferences['spiceLevel']>(null);
   const [comfortBoundaries, setComfortBoundaries] = useState<ComfortBoundary[]>([]);
   const [loading, setLoading] = useState(false);

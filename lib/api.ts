@@ -6,7 +6,7 @@ import { getGuestId } from './guestId';
 
 type ExpoFetchResponse = Awaited<ReturnType<typeof expoFetch>>;
 
-const API_BASE = 'https://api.betweencovers.app';
+export const API_BASE = 'https://api.betweencovers.app';
 
 // Valid JWT characters: base64url (A-Z a-z 0-9 - _ =) plus two dots.
 const JWT_RE = /^[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+\.[A-Za-z0-9\-_=]+$/;

@@ -19,6 +19,7 @@ import { parseLocalDate, formatFullDate, formatWeekRange } from '../../../lib/da
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
 import { withoutBold } from '../../../lib/plainText';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
+import { usePopupOpen } from '../../../lib/popups';
 import LinesEntryRow from '../../../components/lines/LinesEntryRow';
 import PillowTalk from '../../../components/playroom/PillowTalk';
 import { IRIS_AVATAR } from '../../../lib/irisAvatar';
@@ -89,6 +90,7 @@ export default function LoungeScreen() {
   const [pollSubmitting, setPollSubmitting] = useState(false);
   const [pollResult, setPollResult] = useState<{ options: PollOption[]; totalVotes: number; selectedOptionId: string } | null>(null);
   const [eulaModal, setEulaModal] = useState(false);
+  usePopupOpen(eulaModal);
   const [eulaAccepting, setEulaAccepting] = useState(false);
   // The live month's switch, shared with every screen (lib/cozyLayout.ts).
   const layout = useActiveCozyLayout();

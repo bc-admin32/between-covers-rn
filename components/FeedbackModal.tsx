@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from './icons';
 import { PF } from '../lib/profileTheme';
 import { apiPost } from '../lib/api';
+import { usePopupOpen } from '../lib/popups';
 
 const MAX_MESSAGE = 2000;
 
@@ -66,6 +67,7 @@ type Props = {
 // omits the prop. Other call sites (e.g. home/index.tsx for trial flow) pass it.
 export function FeedbackModal({ visible, onClose, source = 'profile' }: Props) {
   const insets = useSafeAreaInsets();
+  usePopupOpen(visible);
   const [overall, setOverall] = useState<string | null>(null);
   const [frequency, setFrequency] = useState<string | null>(null);
   const [intent, setIntent] = useState<string | null>(null);

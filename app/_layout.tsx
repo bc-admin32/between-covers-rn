@@ -18,6 +18,7 @@ import { withIAPContext } from '../lib/iap-shim';
 import { initAnalytics, track, sendPendingCrashReports, setScreen } from '../lib/analytics';
 import { needsAgeGate } from '../lib/ageCheck';
 import { captureFromUrl } from '../lib/attribution';
+import UpdatePrompt from '../components/UpdatePrompt';
 import { routeForNotification } from '../lib/notificationRoutes';
 import {
   hasLaunchRouted, isAppArea, isAppOpen, setAppOpen, setPendingRoute, takePendingRoute,
@@ -43,6 +44,9 @@ analytics.init({
 // on iOS (which would otherwise use the PostScript name, e.g. 'Nunito-Bold').
 // SplashScreen.preventAutoHideAsync() holds the splash open until ready.
 SplashScreen.preventAutoHideAsync();
+
+// The five tabs' own screens, where the "Update available" message may show.
+const MAIN_SCREENS = new Set(['/home', '/cozy', '/library', '/lounge', '/profile']);
 
 function RootLayout() {
   const router = useRouter();
@@ -81,18 +85,22 @@ function RootLayout() {
   // (Expo Go / dev-client skip it) and Updates.isEnabled. Best-effort: any error
   // is swallowed and the app starts normally; reloadAsync fires only after a
   // successful fetch, so there's no reload loop and no blocking spinner.
+  // `launchUpdateDone`: that check has finished and isn't about to reload.
+  const [launchUpdateDone, setLaunchUpdateDone] = useState(__DEV__ || !Updates.isEnabled);
   useEffect(() => {
     if (__DEV__ || !Updates.isEnabled) return;
     let cancelled = false;
     (async () => {
       try {
         const u = await Updates.checkForUpdateAsync();
-        if (cancelled || !u.isAvailable) return;
+        if (cancelled) return;
+        if (!u.isAvailable) { setLaunchUpdateDone(true); return; }
         await Updates.fetchUpdateAsync();
         if (cancelled) return;
         await Updates.reloadAsync();
       } catch {
         // Never let an update check crash or block startup.
+        if (!cancelled) setLaunchUpdateDone(true);
       }
     })();
     return () => { cancelled = true; };
@@ -209,6 +217,7 @@ function RootLayout() {
   // it's transient and decides for itself from the screen underneath it. As
   // soon as the app is open, a parked target (cold-start tap, a tap that came
   // in on login, a Fire deepLink) is opened.
+  const [launched, setLaunched] = useState(false);
   const segmentsKey = segments.join('/');
   const onReplyRoute = segments[0] === '(tabs)' && segments[1] === 'lounge' && segments[2] === 'reply';
   useEffect(() => {
@@ -216,6 +225,7 @@ function RootLayout() {
     const open = hasLaunchRouted() && isAppArea(segments);
     setAppOpen(open);
     if (!open) return;
+    setLaunched(true);
     const target = takePendingRoute();
     if (target) router.push(target as any);
     // segmentsKey stands in for segments (a new array every render).
@@ -279,6 +289,8 @@ function RootLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const [updateShown, setUpdateShown] = useState(false);
+
   if (!fontsLoaded) {
     return null;
   }
@@ -288,6 +300,8 @@ function RootLayout() {
       {/* Dark icons by default (most screens are light); dark screens switch
           to light while focused (lib/statusBarTone.ts). */}
       <StatusBar style="dark" />
+      {/* Android's screen reader skips the app while the update message is up. */}
+      <View style={{ flex: 1 }} importantForAccessibility={updateShown ? 'no-hide-descendants' : 'auto'}>
       <Stack
         screenOptions={{
           headerShown: false,
@@ -312,6 +326,12 @@ function RootLayout() {
         <Stack.Screen name="lines/discussion" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="submissions/[type]" options={{ animation: 'slide_from_right' }} />
       </Stack>
+      </View>
+      <UpdatePrompt
+        ready={launched && launchUpdateDone}
+        onMainScreen={!awaitingAge && MAIN_SCREENS.has(pathname)}
+        onShown={setUpdateShown}
+      />
       {/* Covers the screen until the age check above has answered. */}
       {awaitingAge && <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]} />}
     </HeyCatchProvider>
