@@ -14,18 +14,21 @@ import TapOutSheet from '../../components/lines/TapOutSheet';
 import RoomHeader, { RoomPinnedTop } from '../../components/playroom/RoomHeader';
 import { asksBeforeJump, chapterCountLine, chapterInSentence, chapterLabel, linesErrorKind, reasonLabel, type LinesChapter, type LinesOn } from '../../lib/lines';
 import { reloadLines, savePlace, saveUndoTapOut, useLines } from '../../lib/linesStore';
+import { useBookOfMonthKey } from '../../lib/cozyLayout';
 import { PR } from '../../lib/playroomPage';
 import { useLightStatusBarWhileFocused } from '../../lib/statusBarTone';
 import { radius, spacing } from '../../lib/theme';
 import { useGuest } from '../../lib/useGuest';
 
 // Between the Lines: the Book of the Month's chapters and the reader's place.
+// Last month's book stays open until this month ends.
 //   /lines?workId=
 export default function LinesScreen() {
   const insets = useSafeAreaInsets();
   useLightStatusBarWhileFocused();
   const { workId = '' } = useLocalSearchParams<{ workId: string }>();
   const { lines, error, refreshing, refresh } = useLines(workId);
+  const monthKey = useBookOfMonthKey(workId) ?? 'active';
   const [toast, showToast] = useLinesToast();
   const [sheet, setSheet] = useState<Sheet>(null);
   const showing = error !== 'suspended' && lines?.enabled ? lines : null;
@@ -46,7 +49,7 @@ export default function LinesScreen() {
         contentContainerStyle={{ paddingBottom: insets.bottom + spacing.xl }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={PR.rose} />}
       >
-        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} irisFrom="lines" topPinned below={showing && <HowItWorks wait={sheet !== null} />} />
+        <RoomHeader name="Between the Lines" intro={LINES_TAGLINE} monthKey={monthKey} irisFrom="lines" topPinned below={showing && <HowItWorks wait={sheet !== null} />} />
         {content}
       </ScrollView>
       <FloatingBackButton tone="playroom" />

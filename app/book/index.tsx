@@ -19,7 +19,7 @@ import { apiGet, apiPost, apiPatch, apiDelete, hasSession } from '../../lib/api'
 import { getGuestBook, saveGuestBook, updateGuestBookStatus, removeGuestBook } from '../../lib/guest';
 import { useGuest } from '../../lib/useGuest';
 import { track } from '../../lib/analytics';
-import { useBookOfMonthId } from '../../lib/cozyLayout';
+import { useBookOfMonthKey } from '../../lib/cozyLayout';
 import { takeLibraryChange } from '../../lib/linesStore';
 import { LIBRARY_STATUSES, LIBRARY_STATUS_LABELS, type LibraryStatus } from '../../lib/libraryStatus';
 import { maybeRequestReview } from '../../lib/reviewPrompt';
@@ -97,7 +97,7 @@ export default function BookDetailsScreen() {
   const [savingRating, setSavingRating] = useState(false);
   const [tagModalVisible, setTagModalVisible] = useState(false);
   const { requireAccount } = useGuest();
-  const bookOfMonthId = useBookOfMonthId();
+  const bookOfMonthKey = useBookOfMonthKey(workId);
 
   useEffect(() => {
     async function load() {
@@ -433,8 +433,8 @@ export default function BookDetailsScreen() {
             <Text style={styles.author} selectable>{work.primaryAuthor}</Text>
           </View>
 
-          {/* The current Book of the Month only. */}
-          {!!workId && workId === bookOfMonthId && <LinesEntryRow workId={workId} style={styles.linesRow} />}
+          {/* This month's Book of the Month, and last month's. */}
+          {!!workId && bookOfMonthKey && <LinesEntryRow workId={workId} style={styles.linesRow} />}
 
           {/* LIBRARY STATUS */}
           {libraryItem ? (

@@ -151,22 +151,40 @@ function pickTheme(m: unknown): MonthTheme | undefined {
 // The live month's Book of the Month, from the same responses. An answer that
 // leaves the field out keeps the last one known.
 let bookOfMonthId: string | null = null;
+// Last month's. Null whenever the latest answer has none, so a book never
+// keeps its links after its month has passed.
+let previousBookId: string | null = null;
 
-function pickBookOfMonth(active: unknown): string | null | undefined {
-  const sections = (active as { sections?: unknown } | null | undefined)?.sections;
+function pickBookOfMonth(month: unknown): string | null | undefined {
+  const sections = (month as { sections?: unknown } | null | undefined)?.sections;
   if (!sections || typeof sections !== 'object' || !('bookOfMonth' in sections)) return undefined;
   const id = (sections.bookOfMonth as { workId?: unknown } | null)?.workId;
   return typeof id === 'string' && id ? id : null;
 }
 
-export function useBookOfMonthId(): string | null {
-  return useSyncExternalStore(subscribeThemes, () => bookOfMonthId);
+// Last month sends its book's id on its own: the section is null when the book
+// crosses a reader's comfort boundaries.
+function pickPreviousBook(previous: unknown): string | null {
+  const id = (previous as { bookOfMonthWorkId?: unknown } | null | undefined)?.bookOfMonthWorkId;
+  return typeof id === 'string' && id ? id : pickBookOfMonth(previous) ?? null;
+}
+
+// Which month this is the Book of the Month for: this one, last month, or
+// neither (null). Between the Lines is linked for those two only.
+export function useBookOfMonthKey(workId: string | undefined): 'active' | 'previous' | null {
+  return useSyncExternalStore(subscribeThemes, () => {
+    if (!workId) return null;
+    // Last month first: that id is never one kept from an earlier answer.
+    if (workId === previousBookId) return 'previous';
+    return workId === bookOfMonthId ? 'active' : null;
+  });
 }
 
 export function setMonthThemes(res: unknown): void {
   const r = (res ?? {}) as { active?: unknown; previous?: unknown };
   const bookId = pickBookOfMonth(r.active);
   if (bookId !== undefined) bookOfMonthId = bookId;
+  previousBookId = pickPreviousBook(r.previous);
   monthThemes = {
     active: pickTheme(r.active) ?? monthThemes.active,
     previous: pickTheme(r.previous) ?? monthThemes.previous,

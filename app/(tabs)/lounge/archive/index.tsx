@@ -6,7 +6,10 @@ import {
 import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import LinesEntryRow from '../../../../components/lines/LinesEntryRow';
 import { apiGet } from '../../../../lib/api';
+import { collectBookClubs, type ArchiveBookClub } from '../../../../lib/communityRead';
+import { useBookOfMonthKey } from '../../../../lib/cozyLayout';
 import { spacing, radius, colors } from '../../../../lib/theme';
 import { formatWeekRange } from '../../../../lib/dateUtils';
 
@@ -27,31 +30,7 @@ type ArchiveWeek = {
   bookClub?: ArchiveBookClub | null;
 };
 
-// A month's Book Club discussion. One per month, shown once above that
-// month's weeks. The response may carry it at the top level and/or on weeks;
-// both are read and de-duplicated by threadId.
-type ArchiveBookClub = {
-  type: 'BOOK_CLUB';
-  threadId: string;
-  month: string; // YYYY-MM
-  book: { workId: string; title: string; author: string; coverUrl: string | null };
-  body: string | null;
-  replyCount: number;
-  closed: boolean;
-};
-
 type ArchiveResponse = { weeks?: ArchiveWeek[]; bookClub?: ArchiveBookClub | null };
-
-function collectBookClubs(res: ArchiveResponse): ArchiveBookClub[] {
-  const seen = new Set<string>();
-  const out: ArchiveBookClub[] = [];
-  for (const club of [res.bookClub, ...(res.weeks ?? []).map((w) => w.bookClub)]) {
-    if (!club?.threadId || !club.book || seen.has(club.threadId)) continue;
-    seen.add(club.threadId);
-    out.push(club);
-  }
-  return out;
-}
 
 function getThreadStyle(type: ArchiveThread['sectionType']) {
   switch (type) {
@@ -131,28 +110,34 @@ function WeekRow({ week, onThreadClick }: { week: ArchiveWeek; onThreadClick: (t
 
 function BookClubCard({ club, onPress }: { club: ArchiveBookClub; onPress: () => void }) {
   const style = getThreadStyle('BOOK_CLUB');
+  // Between the Lines stays open for last month's book (and, in the hours
+  // before the new month reaches /cozy/home, for the one that just ended).
+  const linesOpen = useBookOfMonthKey(club.book.workId) !== null;
   return (
-    <TouchableOpacity style={[styles.threadCard, styles.clubCard]} onPress={onPress} activeOpacity={0.85}>
-      <View style={styles.threadCardHeader}>
-        <View style={[styles.tag, { backgroundColor: style.bg }]}>
-          <Text style={[styles.tagText, { color: style.color }]}>{getThreadTypeLabel('BOOK_CLUB')}</Text>
+    <View style={styles.weekGroup}>
+      <TouchableOpacity style={[styles.threadCard, styles.clubCard]} onPress={onPress} activeOpacity={0.85}>
+        <View style={styles.threadCardHeader}>
+          <View style={[styles.tag, { backgroundColor: style.bg }]}>
+            <Text style={[styles.tagText, { color: style.color }]}>{getThreadTypeLabel('BOOK_CLUB')}</Text>
+          </View>
+          <Text style={styles.threadReplies}>{club.replyCount > 0 ? `${club.replyCount} ${club.replyCount === 1 ? 'reply' : 'replies'}` : ''}</Text>
         </View>
-        <Text style={styles.threadReplies}>{club.replyCount > 0 ? `${club.replyCount} ${club.replyCount === 1 ? 'reply' : 'replies'}` : ''}</Text>
-      </View>
-      <View style={styles.clubBook}>
-        {club.book.coverUrl ? (
-          <Image source={{ uri: club.book.coverUrl }} style={styles.clubCover} />
-        ) : (
-          <View style={[styles.clubCover, styles.clubCoverEmpty]}><Text>📖</Text></View>
-        )}
-        <View style={styles.clubBookText}>
-          <Text style={styles.clubEyebrow}>Book of the Month</Text>
-          <Text style={styles.clubTitle} numberOfLines={2}>{club.book.title}</Text>
-          <Text style={styles.clubAuthor} numberOfLines={1}>by {club.book.author}</Text>
+        <View style={styles.clubBook}>
+          {club.book.coverUrl ? (
+            <Image source={{ uri: club.book.coverUrl }} style={styles.clubCover} />
+          ) : (
+            <View style={[styles.clubCover, styles.clubCoverEmpty]}><Text>📖</Text></View>
+          )}
+          <View style={styles.clubBookText}>
+            <Text style={styles.clubEyebrow}>Book of the Month</Text>
+            <Text style={styles.clubTitle} numberOfLines={2}>{club.book.title}</Text>
+            <Text style={styles.clubAuthor} numberOfLines={1}>by {club.book.author}</Text>
+          </View>
         </View>
-      </View>
-      <Text style={[styles.threadCta, { color: style.color }]}>Read the discussion →</Text>
-    </TouchableOpacity>
+        <Text style={[styles.threadCta, { color: style.color }]}>Read the discussion →</Text>
+      </TouchableOpacity>
+      {linesOpen && <LinesEntryRow workId={club.book.workId} />}
+    </View>
   );
 }
 
