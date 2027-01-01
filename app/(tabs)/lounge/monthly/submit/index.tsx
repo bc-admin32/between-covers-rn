@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
 } from 'react-native';
-import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../../components/FloatingBackButton';
+import LoungeTopBar from '../../../../../components/lounge/LoungeTopBar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -46,8 +46,6 @@ const withoutOwnConfession = (p: Prompt, lowerCount: boolean): Prompt => ({
 
 export default function MonthlySubmitScreen() {
   const router = useRouter();
-  // Back stays on screen while the page scrolls; pinned where the header's spot is.
-  const backAnchor = useFloatingBackAnchor();
   // Midnight page: light status-bar icons.
   useLightStatusBarWhileFocused();
   const { requireAccount } = useGuest();
@@ -215,12 +213,11 @@ export default function MonthlySubmitScreen() {
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
-      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
+      {/* Stays put while the page scrolls below it. */}
+      <LoungeTopBar color={PAGE_BG}>
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.4}>{prompt.title}</Text>
+      </LoungeTopBar>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.headerRow}>
-          <FloatingBackSpot anchor={backAnchor} />
-          <Text style={styles.title} numberOfLines={2}>{prompt.title}</Text>
-        </View>
         <Text style={styles.body}>{prompt.body}</Text>
 
         {prompt.userHasSubmitted ? (
@@ -301,10 +298,11 @@ export default function MonthlySubmitScreen() {
   );
 }
 
+const PAGE_BG = '#1A1A2E';
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1A1A2E' },
-  scrollContent: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, marginBottom: spacing.lg },
+  container: { flex: 1, backgroundColor: PAGE_BG },
+  scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl },
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   title: { fontSize: 28, flex: 1, color: '#FDFAF6', fontStyle: 'italic', fontWeight: '700', lineHeight: 34 },
   body: { fontSize: 14, color: 'rgba(253,250,246,0.6)', lineHeight: 22, marginBottom: spacing.xl },

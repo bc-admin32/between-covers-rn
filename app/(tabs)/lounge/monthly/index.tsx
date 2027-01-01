@@ -3,7 +3,7 @@ import {
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
-import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
+import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -169,8 +169,6 @@ function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, on
 
 export default function MonthlyWallScreen() {
   const router = useRouter();
-  // Back stays on screen while the page scrolls; pinned where the header's spot is.
-  const backAnchor = useFloatingBackAnchor();
   // Midnight page: light status-bar icons.
   useLightStatusBarWhileFocused();
   const { requireAccount } = useGuest();
@@ -253,15 +251,11 @@ export default function MonthlyWallScreen() {
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
-      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
+      {/* Stays put while the confessions scroll below it. */}
+      <LoungeTopBar color={PAGE_BG}>
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.3}>{title}</Text>
+      </LoungeTopBar>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <FloatingBackSpot anchor={backAnchor} />
-            <Text style={styles.title}>{title}</Text>
-          </View>
-        </View>
-
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
         ) : submissions.length === 0 ? (
@@ -288,11 +282,11 @@ export default function MonthlyWallScreen() {
   );
 }
 
+const PAGE_BG = '#1A1A2E';
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#1A1A2E' },
-  scrollContent: { paddingBottom: spacing.xl },
-  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  container: { flex: 1, backgroundColor: PAGE_BG },
+  scrollContent: { paddingTop: spacing.sm, paddingBottom: spacing.xl },
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, color: '#fff', fontFamily: 'Nunito_700Bold_Italic', flexShrink: 1 },
   list: { paddingHorizontal: spacing.lg, gap: spacing.sm },

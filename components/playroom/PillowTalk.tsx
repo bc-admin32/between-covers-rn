@@ -9,6 +9,7 @@ import { communityReadQuery } from '../../lib/communityRead';
 import { CaretDown, CaretRight, CaretUp } from '../icons';
 import { withoutBold } from '../../lib/plainText';
 import { LINES_TAGLINE, useOpenLines } from '../lines/LinesEntryRow';
+import LoungeTopBar from '../lounge/LoungeTopBar';
 import type { PollOption, Section } from '../../app/(tabs)/lounge/index';
 
 // Pillow Talk: the Lounge tab's page in PlayRoom months. The Lounge screen
@@ -43,7 +44,7 @@ function replies(n?: number): string | null {
 }
 
 export default function PillowTalk({
-  gate, week, hasRecentWeeks, primary, secondary, iris, poll, monthly, bookClub, pollState,
+  gate, week, hasRecentWeeks, primary, secondary, iris, poll, monthly, bookClub, pollState, onBack,
 }: {
   gate: ReactNode;
   week: { startDate: string; endDate: string };
@@ -55,6 +56,8 @@ export default function PillowTalk({
   monthly?: Of<'MONTHLY_PROMPT'>;
   bookClub?: Of<'BOOK_CLUB'>;
   pollState: PollState;
+  // Set when opened from a PlayRoom tile: shows the top bar with Back.
+  onBack?: () => void;
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -77,6 +80,11 @@ export default function PillowTalk({
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {gate}
+      {onBack && (
+        <View style={styles.topBarWrap}>
+          <LoungeTopBar color={PAGE_BG} tone="playroom" onPress={onBack} />
+        </View>
+      )}
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
 
         {/* HEADER */}
@@ -341,6 +349,7 @@ const IVORY_60 = 'rgba(253,250,246,0.6)';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: PAGE_BG },
+  topBarWrap: { paddingTop: spacing.sm },
   scrollContent: { paddingBottom: spacing.xl },
   header: { alignItems: 'center', paddingTop: spacing.lg, paddingBottom: spacing.md, paddingHorizontal: spacing.lg },
   weekLabel: { fontSize: 9, letterSpacing: 2, textTransform: 'uppercase', color: ROSE, fontFamily: 'Nunito_700Bold' },

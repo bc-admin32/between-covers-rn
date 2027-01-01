@@ -4,7 +4,7 @@ import {
   StyleSheet, ActivityIndicator, KeyboardAvoidingView,
   Platform, Keyboard,
 } from 'react-native';
-import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
+import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
 import type { ScrollViewInstance } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -253,8 +253,6 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onHidden, onBl
 
 export default function LoungeThreadScreen() {
   const router = useRouter();
-  // Back stays on screen while the page scrolls; pinned where the header's spot is.
-  const backAnchor = useFloatingBackAnchor();
   const { requireAccount } = useGuest();
   const insets = useSafeAreaInsets();
   const { id, kind, bookWorkId, bookTitle, bookAuthor, bookCover, replyId: replyIdParam } = useLocalSearchParams<{
@@ -594,8 +592,18 @@ export default function LoungeThreadScreen() {
           <Text style={styles.toastText}>{toast}</Text>
         </View>
       )}
+      {/* TOP BAR: stays put while the page scrolls below it. */}
+      <View style={styles.topBarWrap}>
+        <LoungeTopBar color={PAGE_BG}>
+          <Text style={[styles.threadCardLabel, isIrisChat && styles.threadCardLabelIris]} numberOfLines={2} maxFontSizeMultiplier={1.6}>
+            {isIrisChat ? 'Iris Has Thoughts' : beforeWeBegin ? 'Before We Begin' : isBookClub ? 'Community Read' : thread.topicLabel ?? 'Discussion'}
+          </Text>
+          {thread.replyCount > 0 && (
+            <Text style={styles.threadCardReplies} maxFontSizeMultiplier={1.6}>{`${thread.replyCount} ${thread.replyCount === 1 ? 'reply' : 'replies'}`}</Text>
+          )}
+        </LoungeTopBar>
+      </View>
       {/* REPLIES + THREAD CARD (all in one scroll) */}
-      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
       <ScrollView
         ref={scrollRef}
         style={styles.replies}
@@ -606,14 +614,6 @@ export default function LoungeThreadScreen() {
       >
         {/* Thread card at top of scroll */}
         <View style={[styles.threadCard, isIrisChat && styles.threadCardIris]}>
-          <View style={styles.threadCardHeader}>
-            <FloatingBackSpot anchor={backAnchor} />
-            <Text style={[styles.threadCardLabel, isIrisChat && styles.threadCardLabelIris]}>
-              {isIrisChat ? 'Iris Has Thoughts' : beforeWeBegin ? 'Before We Begin' : isBookClub ? 'Community Read' : thread.topicLabel ?? 'Discussion'}
-            </Text>
-            {/* Kept (empty at 0) so the space-between header layout doesn't shift. */}
-            <Text style={styles.threadCardReplies}>{thread.replyCount > 0 ? `${thread.replyCount} ${thread.replyCount === 1 ? 'reply' : 'replies'}` : ''}</Text>
-          </View>
           {clubBook && (
             <TouchableOpacity
               style={styles.clubBook}
@@ -786,8 +786,11 @@ export default function LoungeThreadScreen() {
   );
 }
 
+const PAGE_BG = '#F0EDE4';
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0EDE4' },
+  container: { flex: 1, backgroundColor: PAGE_BG },
+  topBarWrap: { paddingTop: spacing.sm },
   backButton: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', marginRight: 2 },
   threadCard: { backgroundColor: '#FDFAF6', borderRadius: 20, padding: spacing.md, borderWidth: 1, borderColor: '#DDD5C4', marginBottom: spacing.sm },
   threadDivider: { height: 1, backgroundColor: 'rgba(196,168,130,0.25)', marginBottom: spacing.sm },
@@ -799,7 +802,6 @@ const styles = StyleSheet.create({
   clubBookEyebrow: { fontSize: 9, letterSpacing: 1.4, textTransform: 'uppercase', color: '#B83255', fontFamily: 'Nunito_700Bold', marginBottom: 2 },
   clubBookTitle: { fontSize: 14, color: '#1A1A2E', fontFamily: 'Nunito_700Bold_Italic', lineHeight: 18 },
   clubBookAuthor: { fontSize: 11, color: '#6A5550', marginTop: 1 },
-  threadCardHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: spacing.sm },
   threadCardLabel: { flex: 1, fontSize: 9, letterSpacing: 1.8, textTransform: 'uppercase', color: '#B09A7E', fontFamily: 'Nunito_700Bold' },
   threadCardLabelIris: { color: '#9B6B9B' },
   threadCardReplies: { fontSize: 11, color: '#C4A882', fontFamily: 'Nunito_600SemiBold', flexShrink: 0, marginLeft: 8 },
@@ -810,7 +812,7 @@ const styles = StyleSheet.create({
   threadCardBold: { fontFamily: 'Nunito_700Bold_Italic' },
   threadCardBody: { fontSize: 14, color: '#3A2C28', fontFamily: 'Nunito_400Regular_Italic', lineHeight: 21 },
   replies: { flex: 1 },
-  repliesContent: { paddingHorizontal: spacing.md, paddingTop: spacing.md, paddingBottom: 120 },
+  repliesContent: { paddingHorizontal: spacing.md, paddingTop: spacing.sm, paddingBottom: 120 },
   emptyState: { paddingVertical: 64, alignItems: 'center', gap: spacing.sm },
   emptyTitle: { fontSize: 22, color: '#C4A882', fontStyle: 'italic' },
   emptySubtitle: { fontSize: 13, color: '#B09A7E' },

@@ -3,7 +3,7 @@ import {
   View, Text, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator, Image,
 } from 'react-native';
-import FloatingBackButton, { FloatingBackSpot, useFloatingBackAnchor } from '../../../../components/FloatingBackButton';
+import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import LinesEntryRow from '../../../../components/lines/LinesEntryRow';
@@ -143,8 +143,6 @@ function BookClubCard({ club, onPress }: { club: ArchiveBookClub; onPress: () =>
 
 export default function LoungeArchiveScreen() {
   const router = useRouter();
-  // Back stays on screen while the page scrolls; pinned where the header's spot is.
-  const backAnchor = useFloatingBackAnchor();
   const insets = useSafeAreaInsets();
   const [weeks, setWeeks] = useState<ArchiveWeek[]>([]);
   const [bookClubs, setBookClubs] = useState<ArchiveBookClub[]>([]);
@@ -185,15 +183,11 @@ export default function LoungeArchiveScreen() {
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-      <FloatingBackButton anchor={backAnchor} fallbackHref="/(tabs)/lounge" />
+      {/* Stays put while the weeks scroll below it. */}
+      <LoungeTopBar color={PAGE_BG}>
+        <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.2}>{isRecent ? 'Past 30 days' : 'The Archive'}</Text>
+      </LoungeTopBar>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <View style={styles.header}>
-          <View style={styles.headerRow}>
-            <FloatingBackSpot anchor={backAnchor} />
-            <Text style={styles.title}>{isRecent ? 'Past 30 days' : 'The Archive'}</Text>
-          </View>
-        </View>
-
         {loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
         ) : (
@@ -220,11 +214,11 @@ export default function LoungeArchiveScreen() {
   );
 }
 
+const PAGE_BG = '#F0EDE4';
+
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F0EDE4' },
-  scrollContent: { paddingBottom: spacing.xl },
-  header: { paddingHorizontal: spacing.lg, paddingBottom: spacing.md },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  container: { flex: 1, backgroundColor: PAGE_BG },
+  scrollContent: { paddingTop: spacing.sm, paddingBottom: spacing.xl },
   backButton: { width: 34, height: 34, borderRadius: 17, backgroundColor: 'rgba(106,85,80,0.1)', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 42, color: '#1A1A2E', fontFamily: 'Nunito_800ExtraBold_Italic', flexShrink: 1 },
   weeksList: { paddingHorizontal: spacing.lg, gap: spacing.sm },

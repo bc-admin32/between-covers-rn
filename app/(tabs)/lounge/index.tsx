@@ -4,7 +4,6 @@ import {
   StyleSheet, ActivityIndicator, Image, Modal, Pressable, Linking, AppState,
 } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
-import FloatingBackButton from '../../../components/FloatingBackButton';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
 import Constants from 'expo-constants';
@@ -342,11 +341,11 @@ export default function LoungeScreen() {
   if (layout === 'playroom') {
     return (
       <View style={styles.pillowTalkRoot}>
-      {/* Opened from a PlayRoom tile (?from=playroom): a back button to the
-          PlayRoom. Pillow Talk is the Lounge tab's own page, so there's no
-          screen to go back to — it switches back to the Cozy tab. */}
-      {fromPlayroom && <FloatingBackButton tone="playroom" onPress={backToPlayroom} />}
+      {/* Opened from a PlayRoom tile (?from=playroom): a top bar with a back
+          button to the PlayRoom. Pillow Talk is the Lounge tab's own page, so
+          there's no screen to go back to — it switches back to the Cozy tab. */}
       <PillowTalk
+        onBack={fromPlayroom ? backToPlayroom : undefined}
         gate={eulaGate}
         week={active}
         hasRecentWeeks={(data.archiveRecent?.length ?? 0) > 0}
