@@ -23,6 +23,7 @@ import {
   SpoilerCover, SpoilerTag, SpoilerToggle, useSpoilerReveal, isThreadClosedError, THREAD_CLOSED_MESSAGE,
 } from '../../../../components/lounge/Spoiler';
 import { IRIS_AVATAR } from '../../../../lib/irisAvatar';
+import AnonymousAvatar from '../../../../components/lounge/AnonymousAvatar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../components/lounge/ReplyAnchor';
 import { useThreadReplies, useAutoLoad } from '../../../../components/lounge/useThreadReplies';
 import { LoadMoreReplies } from '../../../../components/lounge/LoadMoreReplies';
@@ -112,13 +113,8 @@ function Avatar({ url, name, size = 34, isIris = false, anonymous = false }: { u
       <Image source={{ uri: IRIS_AVATAR }} style={{ width: size, height: size, borderRadius: size / 2, overflow: 'hidden', borderWidth: 2, borderColor: '#E8D5E5' }} />
     </TouchableOpacity>
   );
-  // Anonymous: a plain circle, no photo or initials.
-  if (anonymous) return (
-    <View
-      style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: '#DDD5C4' }}
-      accessibilityLabel={ANONYMOUS_NAME}
-    />
-  );
+  // Anonymous: the same mask for everyone, no photo or initials.
+  if (anonymous) return <AnonymousAvatar size={size} />;
   // User's own avatar — a real upload (profile-photos/), unlike the static Iris asset above.
   if (url) return <OptimizedImage uri={url} style={{ width: size, height: size, borderRadius: size / 2 }} />;
   return (
