@@ -11,6 +11,8 @@ export default function LoungeLayout() {
       <Stack.Screen name="iris-thoughts/index" />
       <Stack.Screen name="monthly/index" />
       <Stack.Screen name="monthly/submit/index" />
+      <Stack.Screen name="monthly/replies/index" />
+      <Stack.Screen name="monthly/past/index" />
     </Stack>
   );
 }

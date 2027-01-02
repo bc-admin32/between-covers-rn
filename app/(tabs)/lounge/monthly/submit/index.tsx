@@ -19,6 +19,8 @@ import ConfessionSupportView from '../../../../../components/lounge/ConfessionSu
 import {
   parseSupport, refusalMessage, shareAgainText, type ConfessionSupport,
 } from '../../../../../lib/confessions';
+import { REPLIES_ON, shareTalk } from '../../../../../lib/confessionReplies';
+import AdviceChoice from '../../../../../components/lounge/AdviceChoice';
 
 type Prompt = {
   promptId: string;
@@ -64,6 +66,8 @@ export default function MonthlySubmitScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
+  // "Just venting" unless they ask for advice (REPLIES_ON only).
+  const [adviceWelcome, setAdviceWelcome] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -189,6 +193,11 @@ export default function MonthlySubmitScreen() {
     setSubmitting(true);
     setSubmitError(null);
     try {
+      if (REPLIES_ON) {
+        await shareTalk(text.trim(), adviceWelcome);
+        setSubmitted(true);
+        return;
+      }
       const res = await apiPost<{ result?: string; message?: string; support?: unknown }>('/lounge/monthly/submit', {
         promptId,
         content: text.trim(),
@@ -326,6 +335,7 @@ export default function MonthlySubmitScreen() {
           )
         ) : (
         <>
+        {REPLIES_ON && !keyboardOpen && <AdviceChoice adviceWelcome={adviceWelcome} onChange={setAdviceWelcome} />}
         <TextInput
           value={text}
           onChangeText={setText}

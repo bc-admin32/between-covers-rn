@@ -5,7 +5,7 @@ import {
   StyleSheet, ActivityIndicator,
 } from 'react-native';
 import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet, apiPost } from '../../../../lib/api';
@@ -16,6 +16,9 @@ import { confirmDeletePost } from '../../../../components/lounge/deletePost';
 import { editConfession, deleteConfession } from '../../../../components/lounge/confessionActions';
 import ConfessionSupportView from '../../../../components/lounge/ConfessionSupportView';
 import type { ConfessionSupport } from '../../../../lib/confessions';
+import { timeAgo } from '../../../../lib/dateUtils';
+import { REPLIES_ON, loadTalks, reactToTalk, toggleTalkReaction, type Talk } from '../../../../lib/confessionReplies';
+import TalkCard from '../../../../components/lounge/TalkCard';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -31,18 +34,6 @@ type Submission = {
   canDelete?: boolean;
   editedAt?: string | null;
 };
-
-function timeAgo(iso: string): string {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return 'yesterday';
-  return `${days}d ago`;
-}
 
 function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, onGone, onSupport }: {
   submission: Submission;
@@ -174,6 +165,37 @@ function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, on
   );
 }
 
+// The confessions with replies and the way to past ones (REPLIES_ON only).
+function TalkList() {
+  const router = useRouter();
+  const { requireAccount } = useGuest();
+  const [talks, setTalks] = useState<Talk[] | null>(null);
+  // Again on return, for replies and reactions added on the next screen.
+  useFocusEffect(useCallback(() => { loadTalks(false).then(setTalks).catch(() => setTalks((t) => t ?? [])); }, []));
+  const react = (id: string, emoji: string) => {
+    if (requireAccount('react', { source: 'confession' })) return;
+    setTalks((prev) => prev?.map((t) => (t.id === id ? { ...t, reactions: toggleTalkReaction(t.reactions, emoji) } : t)) ?? prev);
+    reactToTalk(id, emoji).catch(() => {});
+  };
+  return (
+    <View style={styles.list}>
+      <TouchableOpacity style={styles.pastLink} onPress={() => router.push('/(tabs)/lounge/monthly/past' as any)} accessibilityRole="button">
+        <Text style={styles.pastLinkText}>Past Confessions  →</Text>
+      </TouchableOpacity>
+      {!talks ? <ActivityIndicator color="#C4A882" /> : talks.length === 0 ? (
+        <Text style={styles.emptyText}>No confessions yet. Be the first!</Text>
+      ) : talks.map((t) => (
+        <TalkCard
+          key={t.id}
+          talk={t}
+          onReact={(emoji) => react(t.id, emoji)}
+          onOpen={() => router.push(`/(tabs)/lounge/monthly/replies?id=${encodeURIComponent(t.id)}` as any)}
+        />
+      ))}
+    </View>
+  );
+}
+
 export default function MonthlyWallScreen() {
   const router = useRouter();
   // Midnight page: light status-bar icons.
@@ -210,7 +232,7 @@ export default function MonthlyWallScreen() {
   }, [promptId]);
 
   useEffect(() => {
-    if (!promptId) return;
+    if (!promptId || REPLIES_ON) return;
     loadSubmissions().finally(() => setLoading(false));
   }, [promptId, loadSubmissions]);
 
@@ -273,7 +295,7 @@ export default function MonthlyWallScreen() {
         <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.3}>{title}</Text>
       </LoungeTopBar>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {loading ? (
+        {REPLIES_ON ? <TalkList /> : loading ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
         ) : submissions.length === 0 ? (
           <View style={styles.emptyState}>
@@ -310,6 +332,8 @@ const styles = StyleSheet.create({
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, color: '#fff', fontFamily: 'Nunito_700Bold_Italic', flexShrink: 1 },
   list: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  pastLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)', paddingHorizontal: spacing.md, marginBottom: spacing.xs },
+  pastLinkText: { fontSize: 15, color: '#C4A882', fontFamily: 'Nunito_700Bold' },
   emptyState: { paddingTop: 64, alignItems: 'center' },
   emptyText: { fontSize: 14, color: '#C4A882' },
   confessionCard: { backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: radius.md, padding: spacing.md, borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
