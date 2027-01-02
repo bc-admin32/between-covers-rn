@@ -73,9 +73,13 @@ export function shareAgainText(nextPostAt: unknown, now: Date = new Date()): str
 
 // What the server said when it refused a post, or null for anything that isn't
 // its answer to the member (server trouble, a lapsed session, a bare code).
-export function refusalMessage(status: number | null, body: unknown): string | null {
+// Already shared today: the same "share again" line as everywhere else, in
+// their own time.
+export function refusalMessage(status: number | null, body: unknown, now: Date = new Date()): string | null {
   if (status === null || status < 400 || status >= 500 || status === 401) return null;
   const o = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+  const again = o.code === 'ALREADY_POSTED_TODAY' ? shareAgainText(o.nextPostAt, now) : null;
+  if (again) return again;
   const text = str(o.message) || str(o.error);
   return /\s/.test(text) ? text : null;
 }
