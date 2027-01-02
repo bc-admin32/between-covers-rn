@@ -17,13 +17,15 @@ import {
 } from '../../../../../components/lounge/deletePost';
 import { useAutoLoad, useThreadReplies } from '../../../../../components/lounge/useThreadReplies';
 import {
-  REPLIES_ON, isPast, toggleTalkReaction, withoutReplies,
+  isPast, toggleTalkReaction, withoutReplies,
   type ReplyAs, type Talk, type TalkIds, type TalkMe, type TalkReply,
 } from '../../../../../lib/confessionModel';
 import {
   MAX_REPLY, TRY_AGAIN, deleteReply, editReply, getReplies, hideReply, reactToReply, reactToTalk, sendReply,
-  setRepliesOpen, talkFailure, type TalkFailure, type TalkThread,
+  repliesOffMessage, setRepliesOpen, talkFailure, type TalkFailure, type TalkThread,
 } from '../../../../../lib/confessionReplies';
+import { draftFor, keepDraft, repliesState, turnRepliesOff, useRepliesScreen } from '../../../../../lib/repliesSwitch';
+import { useLeaveWhenOff } from '../../../../../components/lounge/useLeaveWhenOff';
 import type { ConfessionSupport } from '../../../../../lib/confessions';
 import { routeParam } from '../../../../../lib/notificationRoutes';
 import { useLightStatusBarWhileFocused } from '../../../../../lib/statusBarTone';
@@ -41,8 +43,10 @@ export default function ConfessionRepliesRoute() {
   const submissionSk = routeParam(params.submissionSk);
   // Replies need an account.
   const waiting = useGuestRedirect('reply', 'confession');
-  if (!REPLIES_ON || !promptId || !submissionSk) return <Redirect href="/(tabs)/lounge" />;
-  if (waiting) return <View style={styles.container} />;
+  const on = useRepliesScreen();
+  useLeaveWhenOff(on, promptId ? `/(tabs)/lounge/monthly?promptId=${encodeURIComponent(promptId)}` : '/(tabs)/lounge');
+  if (!promptId || !submissionSk) return <Redirect href="/(tabs)/lounge" />;
+  if (waiting || !on) return <View style={styles.container} />;
   const replyId = routeParam(params.replyId);
   return <ConfessionReplies key={`${submissionSk}|${replyId ?? ''}`} promptId={promptId} submissionSk={submissionSk} targetReplyId={replyId} />;
 }
@@ -64,6 +68,7 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
       return await getReplies({ promptId, submissionSk }, lastKey);
     } catch (err) {
       const failure = talkFailure(err);
+      if (failure.code === 'REPLIES_OFF') turnRepliesOff(failure.message);
       setLoadError(failure.code === 'NOT_AVAILABLE' ? GONE : failure.message);
       throw err;
     }
@@ -103,7 +108,14 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
   // Asked once, with their first reply here. Nothing is chosen for them: it
   // can show their name, and it can't be changed.
   const [replyAs, setReplyAs] = useState<ReplyAs | null>(null);
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => draftFor(submissionSk) ?? '');
+  // Replies turned off while they were writing: this screen closes, their text
+  // is kept.
+  const textRef = useRef(text);
+  textRef.current = text;
+  useEffect(() => () => {
+    if (repliesState().on === false && textRef.current.trim()) keepDraft(submissionSk, textRef.current);
+  }, [submissionSk]);
   const [replyingTo, setReplyingTo] = useState<TalkReply | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +126,8 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
 
   // What a refusal means for this page. Returns the message to show.
   const refused = (f: TalkFailure): string => {
+    // Turned off in AWS: back to the confessions, which show the message.
+    if (f.code === 'REPLIES_OFF') turnRepliesOff(f.message);
     if (f.code === 'CHOOSE_IDENTITY') setMe((m) => ({ ...m, identity: null }));
     // Changed since it loaded: read it again.
     if (f.code === 'REPLIES_CLOSED' || f.code === 'READ_ONLY') {
@@ -141,6 +155,7 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
       return;
     }
     setText('');
+    keepDraft(submissionSk, null);
     setReplyingTo(null);
     Keyboard.dismiss();
     // Replies read oldest first: the rest come before the new one.
@@ -178,8 +193,10 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
     if (!result.ok) {
       // Their edit stays open behind the support view.
       if (result.support) { openSupport(result.message, result.support); return ''; }
+      if (result.code === 'REPLIES_OFF') keepDraft(r.replyId, content);
       return refused(result);
     }
+    keepDraft(r.replyId, null);
     const edited = result.reply ?? { ...r, body: content, editedAt: new Date().toISOString() };
     setReplies((prev) => prev.map((x) => (x.replyId === r.replyId ? edited : x)));
     return null;
@@ -203,7 +220,11 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
     onReact: (_talk, emoji) => {
       const toggle = () => setTalk((t) => ({ ...t, reactions: toggleTalkReaction(t.reactions, emoji) }));
       toggle();
-      reactToTalk(submissionSk, emoji).catch(toggle);
+      reactToTalk(submissionSk, emoji).catch((err) => {
+        toggle();
+        const off = repliesOffMessage(err);
+        if (off) turnRepliesOff(off);
+      });
     },
     onEdited: (_talk, content, editedAt) => setTalk((t) => ({ ...t, content, editedAt })),
     onDeleted: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/lounge' as any); },
@@ -258,7 +279,7 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
           loading ? <ActivityIndicator color={GOLD} style={{ marginTop: spacing.xl }} /> : <Text style={styles.note}>{loadError ?? TRY_AGAIN}</Text>
         ) : (
           <>
-            <TalkCard talk={talk} actions={cardActions} />
+            <TalkCard talk={talk} canReport actions={cardActions} />
 
             {me?.canCloseReplies && !past && (
               <View style={styles.openRow}>

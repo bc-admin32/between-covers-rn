@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { refreshFirstPage, toggleTalkReaction, type Talk } from '../../lib/confessionModel';
-import { listTalks, reactToTalk } from '../../lib/confessionReplies';
+import { listTalks, reactToTalk, repliesOffMessage } from '../../lib/confessionReplies';
+import { turnRepliesOff } from '../../lib/repliesSwitch';
 import { talkRoute } from '../../lib/notificationRoutes';
 import { spacing } from '../../lib/theme';
 import { useGuest } from '../../lib/useGuest';
@@ -84,7 +85,11 @@ export default function TalkList({ view, onSupport, onToast }: {
       if (requireAccount('react', { source: 'confession' })) return;
       const toggle = () => change(talk.sk, (t) => ({ ...t, reactions: toggleTalkReaction(t.reactions, emoji) }));
       toggle();
-      reactToTalk(talk.sk, emoji).catch(toggle);
+      reactToTalk(talk.sk, emoji).catch((err) => {
+        toggle();
+        const off = repliesOffMessage(err);
+        if (off) turnRepliesOff(off);
+      });
     },
     onEdited: (talk, content, editedAt) => change(talk.sk, (t) => ({ ...t, content, editedAt })),
     onDeleted: (talk, message) => {
@@ -117,7 +122,7 @@ export default function TalkList({ view, onSupport, onToast }: {
       ) : talks.length === 0 && !nextKey ? (
         <Text style={styles.note}>{view === 'past' ? 'Nothing here yet.' : 'No confessions yet. Be the first!'}</Text>
       ) : talks.map((t) => (
-        <TalkCard key={t.sk} talk={t} readOnly={view === 'past'} actions={actions} onOpen={() => open(t)} />
+        <TalkCard key={t.sk} talk={t} readOnly={view === 'past'} canReport={isGuest === false} actions={actions} onOpen={() => open(t)} />
       ))}
       {talks && <LoadMoreReplies hasMore={!!nextKey} loading={loadingMore} failed={moreFailed} onPress={loadMore} tone="dark" what="confessions" />}
     </ScrollView>

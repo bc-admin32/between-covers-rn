@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  View, Text, TouchableOpacity, Modal, StyleSheet, Pressable,
+  View, Text, TextInput, TouchableOpacity, Modal, StyleSheet, Pressable, KeyboardAvoidingView, ScrollView, Platform,
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { apiPost } from '../../lib/api';
@@ -31,17 +31,22 @@ type PostMenuProps = {
   onHidden?: (replyId: string) => void;
   // Hides it with another call (confession replies); sk isn't needed then.
   onHide?: () => Promise<HideResult>;
+  // Sends the report with another call (confessions), with a note if they write
+  // one. What went wrong shows on the sheet, which keeps what they chose.
+  onReport?: (reason: string, note: string) => Promise<{ ok: boolean; message: string }>;
   onBlocked: (userId: string) => void;
   onToast: (msg: string) => void;
 };
 
 export default function PostMenu({
-  threadId, replyId, targetUserId, displayName, isOwn, sk, onHidden, onHide, onBlocked, onToast,
+  threadId, replyId, targetUserId, displayName, isOwn, sk, onHidden, onHide, onReport, onBlocked, onToast,
 }: PostMenuProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [note, setNote] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
   const { requireAccount } = useGuest();
 
   if (isOwn) return null;
@@ -49,6 +54,17 @@ export default function PostMenu({
   const handleReport = async () => {
     if (!selectedReason || submitting) return;
     setSubmitting(true);
+    if (onReport) {
+      setReportError(null);
+      const result = await onReport(selectedReason, note.trim());
+      setSubmitting(false);
+      if (!result.ok) { setReportError(result.message); return; }
+      setReportOpen(false);
+      setSelectedReason(null);
+      setNote('');
+      onToast(result.message);
+      return;
+    }
     try {
       await apiPost('/lounge/report-post', {
         threadId,
@@ -92,6 +108,54 @@ export default function PostMenu({
       onToast('Could not block user. Try again.');
     }
   };
+
+  const closeReport = () => {
+    setReportOpen(false);
+    setSelectedReason(null);
+    setNote('');
+    setReportError(null);
+  };
+  const sheet = (
+    <>
+      <View style={styles.handle} />
+      <Text style={styles.sheetTitle}>Report Post</Text>
+      <Text style={styles.sheetSub}>What's the issue with this post?</Text>
+      {REPORT_REASONS.map((r) => (
+        <TouchableOpacity
+          key={r.value}
+          style={[styles.reasonRow, selectedReason === r.value && styles.reasonRowActive]}
+          onPress={() => setSelectedReason(r.value)}
+        >
+          <View style={[styles.radio, selectedReason === r.value && styles.radioActive]}>
+            {selectedReason === r.value && <View style={styles.radioDot} />}
+          </View>
+          <Text style={styles.reasonText}>{r.label}</Text>
+        </TouchableOpacity>
+      ))}
+      {onReport && (
+        <TextInput
+          value={note}
+          onChangeText={setNote}
+          multiline
+          maxLength={500}
+          placeholder="Anything else we should know? (optional)"
+          placeholderTextColor="#7A6A56"
+          style={styles.note}
+        />
+      )}
+      {reportError && <Text style={styles.reportError} accessibilityLiveRegion="polite">{reportError}</Text>}
+      <TouchableOpacity
+        style={[styles.submitBtn, (!selectedReason || submitting) && styles.submitBtnDisabled]}
+        onPress={handleReport}
+        disabled={!selectedReason || submitting}
+      >
+        <Text style={styles.submitBtnText}>{submitting ? 'Submitting…' : 'Submit Report'}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={closeReport}>
+        <Text style={styles.cancelText}>Cancel</Text>
+      </TouchableOpacity>
+    </>
+  );
 
   return (
     <>
@@ -145,35 +209,20 @@ export default function PostMenu({
 
       {/* Report reason bottom sheet */}
       <Modal visible={reportOpen} transparent animationType="slide" onRequestClose={() => setReportOpen(false)}>
-        <Pressable style={styles.sheetOverlay} onPress={() => setReportOpen(false)}>
-          <Pressable style={styles.sheet} onPress={() => {}}>
-            <View style={styles.handle} />
-            <Text style={styles.sheetTitle}>Report Post</Text>
-            <Text style={styles.sheetSub}>What's the issue with this post?</Text>
-            {REPORT_REASONS.map((r) => (
-              <TouchableOpacity
-                key={r.value}
-                style={[styles.reasonRow, selectedReason === r.value && styles.reasonRowActive]}
-                onPress={() => setSelectedReason(r.value)}
-              >
-                <View style={[styles.radio, selectedReason === r.value && styles.radioActive]}>
-                  {selectedReason === r.value && <View style={styles.radioDot} />}
-                </View>
-                <Text style={styles.reasonText}>{r.label}</Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={[styles.submitBtn, (!selectedReason || submitting) && styles.submitBtnDisabled]}
-              onPress={handleReport}
-              disabled={!selectedReason || submitting}
-            >
-              <Text style={styles.submitBtnText}>{submitting ? 'Submitting…' : 'Submit Report'}</Text>
-            </TouchableOpacity>
-            <TouchableOpacity onPress={() => { setReportOpen(false); setSelectedReason(null); }}>
-              <Text style={styles.cancelText}>Cancel</Text>
-            </TouchableOpacity>
+        {onReport ? (
+          // It has a box to type in, so it makes room for the keyboard.
+          <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+            <Pressable style={styles.sheetOverlay} onPress={() => setReportOpen(false)}>
+              <Pressable style={[styles.sheet, styles.sheetTall]} onPress={() => {}}>
+                <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>{sheet}</ScrollView>
+              </Pressable>
+            </Pressable>
+          </KeyboardAvoidingView>
+        ) : (
+          <Pressable style={styles.sheetOverlay} onPress={() => setReportOpen(false)}>
+            <Pressable style={styles.sheet} onPress={() => {}}>{sheet}</Pressable>
           </Pressable>
-        </Pressable>
+        )}
       </Modal>
     </>
   );
@@ -199,6 +248,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#FDFAF6', borderTopLeftRadius: 20, borderTopRightRadius: 20,
     padding: spacing.lg, paddingBottom: 40,
   },
+  fill: { flex: 1 },
+  sheetTall: { maxHeight: '92%' },
+  note: {
+    minHeight: 72, maxHeight: 120, borderWidth: 1, borderColor: '#DDD5C4', borderRadius: radius.md, marginTop: spacing.sm,
+    paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, lineHeight: 21, color: '#3A2C28',
+    fontFamily: 'Nunito_400Regular', textAlignVertical: 'top',
+  },
+  reportError: { fontSize: 15, lineHeight: 21, color: '#B83255', fontFamily: 'Nunito_600SemiBold', marginTop: spacing.sm },
   handle: {
     width: 36, height: 4, borderRadius: 2, backgroundColor: '#DDD5C4',
     alignSelf: 'center', marginBottom: spacing.lg,

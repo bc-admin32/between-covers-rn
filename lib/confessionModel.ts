@@ -1,12 +1,5 @@
-// Replies in The Confessional: the switch, the shapes and the pure rules.
-// The calls are in lib/confessionReplies.ts.
-
-// ┌──────────────────────────────────────────────────────────────────────────┐
-// │ THE SWITCH. false: the app is exactly as it was before replies. true: the  │
-// │ new screens show for everyone who gets the build or update. Keep it false  │
-// │ until replies are approved to go out.                                      │
-// └──────────────────────────────────────────────────────────────────────────┘
-export const REPLIES_ON: boolean = false;
+// Replies in The Confessional: the shapes and the pure rules. The calls are in
+// lib/confessionReplies.ts; whether any of it shows is lib/repliesSwitch.ts.
 
 // The server's key for each character, and its name.
 export const CHARACTERS = {
@@ -151,8 +144,8 @@ export const readList = <T>(v: unknown, read: (x: unknown) => T | null): T[] =>
   (Array.isArray(v) ? v : []).map(read).filter((x): x is T => x !== null);
 
 // Codes the screens act on. Others just show the server's message.
-export type TalkCode = 'CHOOSE_IDENTITY' | 'REPLIES_CLOSED' | 'READ_ONLY' | 'NOT_AVAILABLE';
-const CODES: readonly string[] = ['CHOOSE_IDENTITY', 'REPLIES_CLOSED', 'READ_ONLY', 'NOT_AVAILABLE'];
+export type TalkCode = 'CHOOSE_IDENTITY' | 'REPLIES_CLOSED' | 'READ_ONLY' | 'NOT_AVAILABLE' | 'REPLIES_OFF';
+const CODES: readonly string[] = ['CHOOSE_IDENTITY', 'REPLIES_CLOSED', 'READ_ONLY', 'NOT_AVAILABLE', 'REPLIES_OFF'];
 export function talkCode(body: unknown): TalkCode | null {
   const o = obj(body);
   const code = [o.code, o.error].find((c) => typeof c === 'string' && CODES.includes(c));

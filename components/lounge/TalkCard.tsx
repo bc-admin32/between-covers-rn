@@ -6,6 +6,8 @@ import type { ConfessionSupport } from '../../lib/confessions';
 import { timeAgo } from '../../lib/dateUtils';
 import { deleteConfession, editConfession } from './confessionActions';
 import { confirmDeletePost } from './deletePost';
+import { reportTalk } from '../../lib/confessionReplies';
+import PostMenu from './PostMenu';
 import TalkEditor from './TalkEditor';
 import TalkReactions from './TalkReactions';
 import WhoAvatar from './WhoAvatar';
@@ -24,8 +26,8 @@ export type TalkCardActions = {
 // One confession, on the main page, in Past Confessions and above its replies.
 // Without onOpen there's no way through to the replies (the replies screen
 // itself). Past ones can only be read.
-export default function TalkCard({ talk, readOnly = false, actions, onOpen }: {
-  talk: Talk; readOnly?: boolean; actions?: TalkCardActions; onOpen?: () => void;
+export default function TalkCard({ talk, readOnly = false, canReport = false, actions, onOpen }: {
+  talk: Talk; readOnly?: boolean; canReport?: boolean; actions?: TalkCardActions; onOpen?: () => void;
 }) {
   const [editing, setEditing] = useState(false);
   const past = readOnly || isPast(talk);
@@ -54,6 +56,20 @@ export default function TalkCard({ talk, readOnly = false, actions, onOpen }: {
     else act?.onToast(result.message);
   });
 
+  // Report only, never Block or Hide: blocking could reveal who wrote it.
+  const menu = canReport && !talk.isOwn && (
+    <PostMenu
+      threadId={talk.threadId ?? ''}
+      replyId=""
+      targetUserId={null}
+      displayName="Original Poster"
+      isOwn={false}
+      onReport={(reason, note) => reportTalk(talk, reason, note)}
+      onBlocked={() => {}}
+      onToast={(message) => actions?.onToast(message)}
+    />
+  );
+
   return (
     <View style={styles.card}>
       <View style={styles.head}>
@@ -75,7 +91,7 @@ export default function TalkCard({ talk, readOnly = false, actions, onOpen }: {
         <>
           <Text style={styles.text}>{talk.content}</Text>
           <View style={styles.gap} />
-          <TalkReactions reactions={talk.reactions} onReact={act && ((emoji) => act.onReact(talk, emoji))} />
+          <TalkReactions reactions={talk.reactions} onReact={act && ((emoji) => act.onReact(talk, emoji))} after={menu} />
           {act && talk.isOwn && (talk.canEdit || talk.canDelete) && (
             <View style={styles.own}>
               {talk.canEdit && (

@@ -18,6 +18,7 @@ import { formatFullDate, formatWeekRange } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
 import { withoutBold } from '../../../lib/plainText';
 import { shareAgainText } from '../../../lib/confessions';
+import { checkReplies } from '../../../lib/repliesSwitch';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
 import { usePopupOpen } from '../../../lib/popups';
 import LinesEntryRow from '../../../components/lines/LinesEntryRow';
@@ -168,6 +169,9 @@ export default function LoungeScreen() {
     }
     fetchLounge();
   }, [fetchLounge, applyPoll]);
+
+  // So The Confessional already knows whether replies are on.
+  useFocusEffect(useCallback(() => { checkReplies(); }, []));
 
   // The first focus is the mount, which the effect above already loads.
   const hasFocusedRef = useRef(false);

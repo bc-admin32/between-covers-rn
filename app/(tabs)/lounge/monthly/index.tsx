@@ -5,7 +5,7 @@ import {
   StyleSheet, ActivityIndicator,
 } from 'react-native';
 import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { apiGet, apiPost } from '../../../../lib/api';
@@ -17,7 +17,7 @@ import { editConfession, deleteConfession } from '../../../../components/lounge/
 import ConfessionSupportView from '../../../../components/lounge/ConfessionSupportView';
 import type { ConfessionSupport } from '../../../../lib/confessions';
 import { timeAgo } from '../../../../lib/dateUtils';
-import { REPLIES_ON } from '../../../../lib/confessionModel';
+import { clearRepliesMessage, useReplies } from '../../../../lib/repliesSwitch';
 import TalkList from '../../../../components/lounge/TalkList';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
@@ -193,6 +193,17 @@ export default function MonthlyWallScreen() {
     setSupport({ message, support: s });
   }, []);
 
+  // Until AWS says replies are on, this is the page as it was before them.
+  const replies = useReplies();
+  const repliesOn = replies.on === true;
+  // Sent back here because replies were turned off: what AWS said about it.
+  const offMessage = replies.message;
+  useFocusEffect(useCallback(() => {
+    if (!offMessage) return;
+    showToast(offMessage);
+    clearRepliesMessage();
+  }, [offMessage, showToast]));
+
   const loadSubmissions = useCallback(() => {
     if (!promptId) return Promise.resolve();
     return apiGet<{ submissions: Submission[] }>(`/lounge/monthly/submissions?promptId=${promptId}`)
@@ -201,9 +212,9 @@ export default function MonthlyWallScreen() {
   }, [promptId]);
 
   useEffect(() => {
-    if (!promptId || REPLIES_ON) return;
+    if (!promptId || repliesOn) return;
     loadSubmissions().finally(() => setLoading(false));
-  }, [promptId, loadSubmissions]);
+  }, [promptId, repliesOn, loadSubmissions]);
 
   const handleUpdated = useCallback((sk: string, content: string, editedAt: string) => {
     setSubmissions((prev) => prev.map((s) => (s.sk === sk ? { ...s, content, editedAt } : s)));
@@ -263,9 +274,9 @@ export default function MonthlyWallScreen() {
       <LoungeTopBar color={PAGE_BG}>
         <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.3}>{title}</Text>
       </LoungeTopBar>
-      {REPLIES_ON ? <TalkList view="current" onSupport={handleSupport} onToast={showToast} /> : (
+      {repliesOn ? <TalkList view="current" onSupport={handleSupport} onToast={showToast} /> : (
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        {loading ? (
+        {loading || replies.on === null ? (
           <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
         ) : submissions.length === 0 ? (
           <View style={styles.emptyState}>

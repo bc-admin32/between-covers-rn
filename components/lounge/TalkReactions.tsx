@@ -10,7 +10,7 @@ export default function TalkReactions({ reactions, onReact, after }: {
   reactions: TalkReaction[]; onReact?: (emoji: string) => void; after?: ReactNode;
 }) {
   const [tray, setTray] = useState(false);
-  if (!reactions.length && !onReact) return null;
+  if (!reactions.length && !onReact && !after) return null;
   const pick = (emoji: string) => { setTray(false); onReact?.(emoji); };
   return (
     <>

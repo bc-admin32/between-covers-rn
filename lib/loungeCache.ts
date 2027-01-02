@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { apiGet } from './api';
+import { resetReplies } from './repliesSwitch';
 
 // The last /lounge/resolve result, kept in memory and on the phone so the
 // Lounge / Pillow Talk opens with content right away and refreshes in the
@@ -77,6 +78,7 @@ export function setLoungeTermsAccepted(acceptedAt: string): void {
 
 // Drops the copy in memory and on the phone (sign-out, guest → signed in).
 export function resetLoungeCache(): void {
+  resetReplies();
   generation += 1;
   memory = null;
   inFlight = null;

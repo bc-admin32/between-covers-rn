@@ -19,7 +19,8 @@ import ConfessionSupportView from '../../../../../components/lounge/ConfessionSu
 import {
   parseSupport, refusalMessage, shareAgainText, type ConfessionSupport,
 } from '../../../../../lib/confessions';
-import { REPLIES_ON } from '../../../../../lib/confessionModel';
+import { talkCode } from '../../../../../lib/confessionModel';
+import { turnRepliesOff, useReplies } from '../../../../../lib/repliesSwitch';
 import AdviceChoice from '../../../../../components/lounge/AdviceChoice';
 
 type Prompt = {
@@ -66,7 +67,8 @@ export default function MonthlySubmitScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
-  // "Just venting" unless they ask for advice (REPLIES_ON only).
+  // "Just venting" unless they ask for advice. Only asked while replies are on.
+  const repliesOn = useReplies().on === true;
   const [adviceWelcome, setAdviceWelcome] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -190,7 +192,7 @@ export default function MonthlySubmitScreen() {
         content: text.trim(),
         // Confessions are always anonymous.
         anonymous: true,
-        ...(REPLIES_ON && { kind: adviceWelcome ? 'advice' : 'vent' }),
+        ...(repliesOn && { kind: adviceWelcome ? 'advice' : 'vent' }),
       });
       if (res?.result === 'rejected_minor') {
         // Screening refused it: nothing was posted. Their text is kept.
@@ -206,6 +208,8 @@ export default function MonthlySubmitScreen() {
       // The server's own words when it refused (e.g. already shared today).
       const refused = err instanceof ApiError ? refusalMessage(apiErrorStatus(err), err.body) : null;
       setSubmitError(refused ?? 'Something went wrong. Try again in a moment.');
+      // The choice goes away; their text stays, to send again without it.
+      if (err instanceof ApiError && talkCode(err.body) === 'REPLIES_OFF') turnRepliesOff(null);
     } finally {
       setSubmitting(false);
     }
@@ -321,7 +325,7 @@ export default function MonthlySubmitScreen() {
           )
         ) : (
         <>
-        {REPLIES_ON && !keyboardOpen && <AdviceChoice adviceWelcome={adviceWelcome} onChange={setAdviceWelcome} />}
+        {repliesOn && !keyboardOpen && <AdviceChoice adviceWelcome={adviceWelcome} onChange={setAdviceWelcome} />}
         <TextInput
           value={text}
           onChangeText={setText}

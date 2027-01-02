@@ -3,6 +3,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { radius, spacing } from '../../lib/theme';
 import type { TalkReply } from '../../lib/confessionModel';
 import { MAX_REPLY } from '../../lib/confessionReplies';
+import { draftFor, keepDraft } from '../../lib/repliesSwitch';
 import { timeAgo } from '../../lib/dateUtils';
 import type { HideResult } from './deletePost';
 import PostMenu from './PostMenu';
@@ -25,9 +26,11 @@ export default function TalkReplyRow({ reply, threadId, onReplyTo, onReact, onSa
   onBlocked: (userId: string) => void;
   onToast: (message: string) => void;
 }) {
-  const [editing, setEditing] = useState(false);
   const { author, replyTo } = reply;
   const canEdit = reply.canEdit && !!onSave;
+  // An edit that was cut off when replies were turned off.
+  const draft = draftFor(reply.replyId);
+  const [editing, setEditing] = useState(canEdit && !!draft);
   const canDelete = reply.canDelete && !!onDelete;
   const hasActions = !!onReplyTo || canEdit || canDelete;
   // Report, hide, block: after Reply, or else beside React, or else (a past
@@ -67,9 +70,9 @@ export default function TalkReplyRow({ reply, threadId, onReplyTo, onReact, onSa
           )}
           {editing && onSave ? (
             <TalkEditor
-              initial={reply.body}
+              initial={draft ?? reply.body}
               maxLength={MAX_REPLY}
-              onCancel={() => setEditing(false)}
+              onCancel={() => { keepDraft(reply.replyId, null); setEditing(false); }}
               onSave={async (text) => {
                 const error = await onSave(text);
                 if (error === null) setEditing(false);

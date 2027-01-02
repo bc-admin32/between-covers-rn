@@ -10,7 +10,7 @@
 // Fire OS doesn't come through here: its native ADM handler opens `deepLink`
 // directly, which lands on app/(tabs)/lounge/reply (or lounge/post).
 
-import { REPLIES_ON, type TalkIds } from './confessionModel';
+import type { TalkIds } from './confessionModel';
 
 type NotificationData = Record<string, unknown> | null | undefined;
 
@@ -44,7 +44,8 @@ export function routeForNotification(data: NotificationData): string | null {
     // No thread: nothing specific to open, fall back to the Lounge.
     return threadId ? replyRoute(threadId, str(data.replyId)) : '/(tabs)/lounge';
   }
-  if (REPLIES_ON && data.type === 'lounge_post_reply') {
+  // With replies off, that screen opens the confessions instead.
+  if (data.type === 'lounge_post_reply') {
     const promptId = str(data.promptId);
     const submissionSk = str(data.submissionSk);
     return promptId && submissionSk ? talkHref('post', { promptId, submissionSk }, str(data.replyId)) : '/(tabs)/lounge';

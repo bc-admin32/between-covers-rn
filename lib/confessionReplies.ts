@@ -44,6 +44,12 @@ export function talkFailure(err: unknown): TalkFailure {
   return { ok: false, code: talkCode(e?.body), message: (e && refusalMessage(e.status, e.body)) ?? TRY_AGAIN, support: null };
 }
 
+// What AWS said, when it refused because replies are off; otherwise null.
+export function repliesOffMessage(err: unknown): string | null {
+  const failure = talkFailure(err);
+  return failure.code === 'REPLIES_OFF' ? failure.message : null;
+}
+
 async function act(ids: TalkIds, action: string, fields: Record<string, unknown> = {}): Promise<TalkResult> {
   try {
     const res = await apiPost<Record<string, unknown>>(REPLIES, {
@@ -71,6 +77,19 @@ export const deleteReply = (ids: TalkIds, replyId: string) => act(ids, 'delete',
 export const hideReply = (ids: TalkIds, replyId: string) => act(ids, 'hide', { replyId });
 export const reactToReply = (ids: TalkIds, replyId: string, emoji: string) => act(ids, 'react', { replyId, emoji });
 export const setRepliesOpen = (ids: TalkIds, open: boolean) => act(ids, 'setOpen', { open });
+
+// Reports a confession itself: no replyId, and nothing about who wrote it.
+// Returns the server's words either way.
+export async function reportTalk(talk: Talk, reason: string, note: string): Promise<{ ok: boolean; message: string }> {
+  try {
+    const res = await apiPost<{ message?: unknown }>('/lounge/report-post', {
+      threadId: talk.threadId, promptId: talk.promptId, submissionSk: talk.sk, reason, note,
+    });
+    return { ok: true, message: key(res?.message) ?? 'Report submitted. Thank you.' };
+  } catch (err) {
+    return { ok: false, message: talkFailure(err).message };
+  }
+}
 
 // The confession's own reactions use the call the page already had.
 export const reactToTalk = (submissionSk: string, emoji: string) =>
