@@ -90,13 +90,24 @@ export default function MonthlySubmitScreen() {
   }, []);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
-  // Messages sit under the box, which the keyboard may cover: bring them up.
+  // While typing, the prompt's body makes room for the box; its title stays.
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
   useEffect(() => {
-    if (!submitError && !editError) return;
-    Keyboard.dismiss();
+    const ios = Platform.OS === 'ios';
+    const show = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () => setKeyboardOpen(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
+
+  // Messages sit under the box, which the keyboard may cover: close it, then
+  // (once the prompt's body is back) bring them up.
+  const hasMessage = !!(submitError || editError);
+  useEffect(() => { if (hasMessage) Keyboard.dismiss(); }, [hasMessage]);
+  useEffect(() => {
+    if (!hasMessage || keyboardOpen) return;
     const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250);
     return () => clearTimeout(t);
-  }, [submitError, editError]);
+  }, [hasMessage, keyboardOpen]);
 
   // Typing at the end of the box: keep the line being written above the button.
   const caret = useRef(0);
@@ -265,7 +276,7 @@ export default function MonthlySubmitScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <Text style={styles.body}>{prompt.body}</Text>
+        {!keyboardOpen && <Text style={styles.body}>{prompt.body}</Text>}
 
         {prompt.userHasSubmitted ? (
           // Already confessed: their confession, with Edit / Delete while allowed.

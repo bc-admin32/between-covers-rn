@@ -159,7 +159,7 @@ export default function PillowTalk({
           <View style={[styles.card, styles.confessional]}>
             <Text style={styles.eyebrowDark}>Pillow Talk presents</Text>
             <Text style={styles.confessionalTitle}>The Confessional</Text>
-            <Text style={styles.confessionalTagline}>Some things are too good to keep to yourself.</Text>
+            <Text style={styles.confessionalTagline}>Some things are too heavy to carry alone.</Text>
 
             {/* The prompt, behind a tap. */}
             <TouchableOpacity
@@ -176,9 +176,6 @@ export default function PillowTalk({
                 {!!prompt.emoji && <Text style={styles.promptEmoji}>{prompt.emoji}</Text>}
                 <Text style={styles.promptTitle} selectable>{prompt.title}</Text>
                 <Text style={styles.promptBody} selectable>{monthly.body}</Text>
-                {monthly.submissionsOpen && !monthly.userHasSubmitted && (
-                  <Text style={styles.offPrompt}>Or forget the prompt. Tell us what's really on your mind.</Text>
-                )}
               </View>
             )}
 
@@ -393,7 +390,6 @@ const styles = StyleSheet.create({
   promptEmoji: { fontSize: 30, marginBottom: 4 },
   promptTitle: { fontSize: 20, lineHeight: 25, color: IVORY, fontFamily: 'Nunito_700Bold' },
   promptBody: { fontSize: 15, lineHeight: 22, color: IVORY_60, fontFamily: 'Nunito_400Regular', marginTop: 6 },
-  offPrompt: { fontSize: 14, lineHeight: 20, color: GOLD_80, fontFamily: 'Nunito_400Regular_Italic', marginTop: spacing.md },
   closedText: { fontSize: 13, color: GOLD_80, fontFamily: 'Nunito_600SemiBold', marginTop: spacing.md },
   shareAgain: { fontSize: 14, lineHeight: 20, color: 'rgba(253,250,246,0.85)', fontFamily: 'Nunito_400Regular', marginTop: 2 },
   promptToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md, alignSelf: 'flex-start', paddingVertical: 4 },

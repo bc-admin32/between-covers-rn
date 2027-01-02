@@ -34,14 +34,24 @@ export default function ConfessionSupportView({ message, support, onDone }: {
     return () => sub.remove();
   }, [onDone]);
 
+  // In parts, the buttons sit close to the top; `message` has the same words,
+  // so it only shows when the parts weren't sent.
+  const inParts = support.before.length > 0;
+  const above = inParts ? support.before : message ? [message] : [];
+  const below = inParts ? support.after : [];
+
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} persistentScrollbar>
-        {!!message && <Text style={styles.message} selectable accessibilityLiveRegion="polite">{message}</Text>}
-        {!!support.countryName && <Text style={styles.country} accessibilityRole="header">{support.countryName}</Text>}
+        {above.map((p, i) => (
+          <Text key={i} style={styles.message} selectable accessibilityLiveRegion="polite">{p}</Text>
+        ))}
+        {!!support.countryName && <Text style={styles.country} accessibilityRole="header">In {support.countryName}</Text>}
         {support.actions.map((a) => <SupportButton key={`${a.label}|${a.url}`} item={a} />)}
         {support.emergency && <SupportButton item={support.emergency} />}
         {support.moreHelp && <SupportButton item={support.moreHelp} quiet />}
+        {!!support.note && <Text style={styles.message} selectable>{support.note}</Text>}
+        {below.map((p, i) => <Text key={i} style={styles.message} selectable>{p}</Text>)}
       </ScrollView>
       <View style={styles.footer}>
         <TouchableOpacity style={styles.done} onPress={onDone} accessibilityRole="button">
@@ -61,7 +71,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: NAVY },
   scroll: { flex: 1 },
   content: { paddingHorizontal: spacing.lg, paddingTop: spacing.lg, paddingBottom: spacing.lg, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
-  message: { fontSize: 16, lineHeight: 25, color: IVORY, fontFamily: 'Nunito_400Regular', marginBottom: spacing.sm },
+  message: { fontSize: 16, lineHeight: 25, color: IVORY, fontFamily: 'Nunito_400Regular' },
   country: { fontSize: 15, color: GOLD, fontFamily: 'Nunito_700Bold' },
   button: { minHeight: 56, borderRadius: radius.lg, backgroundColor: GOLD, paddingHorizontal: spacing.md, paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
   buttonQuiet: { backgroundColor: 'transparent', borderWidth: 1, borderColor: GOLD },

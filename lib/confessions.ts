@@ -9,9 +9,16 @@ export type ConfessionSupport = {
   actions: SupportLink[];
   emergency: SupportLink | null;
   moreHelp: SupportLink | null;
+  // The message in parts, shown around the buttons. Without `before`, the
+  // whole message goes above them instead.
+  before: string[];
+  note: string | null;
+  after: string[];
 };
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+
+const paragraphs = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
 
 function link(v: unknown): SupportLink | null {
   const o = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
@@ -28,7 +35,10 @@ export function parseSupport(v: unknown): ConfessionSupport | null {
   const emergency = link(o.emergency);
   const moreHelp = link(o.moreHelp);
   if (!actions.length && !emergency && !moreHelp) return null;
-  return { countryName: str(o.countryName) || null, actions, emergency, moreHelp };
+  return {
+    countryName: str(o.countryName) || null, actions, emergency, moreHelp,
+    before: paragraphs(o.before), note: str(o.note) || null, after: paragraphs(o.after),
+  };
 }
 
 // The number (or web address) behind a button, when its label doesn't already
@@ -47,15 +57,17 @@ export function linkDetail({ label, url }: SupportLink): string | null {
   return same ? null : number;
 }
 
-// "You can share again after 1:00 AM tomorrow." in the member's own time, or
-// null (no time sent, or it has passed) to keep the older wording.
+// "You can share again at midnight." (or "after 2:00 PM", "after 1:00 AM
+// tomorrow") in the member's own time, or null (no time sent, or it has
+// passed) to keep the older wording.
 export function shareAgainText(nextPostAt: unknown, now: Date = new Date()): string | null {
   if (typeof nextPostAt !== 'string') return null;
   const at = new Date(nextPostAt);
   if (Number.isNaN(at.getTime()) || at.getTime() <= now.getTime()) return null;
-  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
   const isTomorrow = at.toDateString() === tomorrow.toDateString();
+  if (isTomorrow && at.getHours() === 0 && at.getMinutes() === 0) return 'You can share again at midnight.';
+  const time = at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
   return `You can share again after ${time}${isTomorrow ? ' tomorrow' : ''}.`;
 }
 
