@@ -1,177 +1,77 @@
-// Replies in The Confessional: everything the screens need, in one place.
-//
-// ┌──────────────────────────────────────────────────────────────────────────┐
-// │ THE SWITCH. Off: the app is exactly as it was. On: the new screens show,   │
-// │ with the made-up data below, and nothing here calls a server. It only      │
-// │ works in development builds (__DEV__ is false in store builds and          │
-// │ updates). Keep it false in commits.                                        │
-// └──────────────────────────────────────────────────────────────────────────┘
-const USE_CONFESSION_REPLIES: boolean = false;
-export const REPLIES_ON: boolean = __DEV__ && USE_CONFESSION_REPLIES;
+import { apiGet, apiPost, ApiError } from './api';
+import { parseSupport, refusalMessage, type ConfessionSupport } from './confessions';
+import {
+  readList, readMe, readReply, readTalk, talkCode,
+  type ReplyAs, type Talk, type TalkCode, type TalkIds, type TalkMe, type TalkReply,
+} from './confessionModel';
 
-// The names below are the app's own, not the server's. When the real calls
-// arrive, only the functions under "Calls" change.
+// Every call the confession reply screens make.
 
-export const CHARACTERS = [
-  'Bear', 'Fox', 'Book', 'Rose', 'Owl', 'Bunny', 'Black Cat', 'Hedgehog',
-  'Bookmark', 'Quill', 'Lantern', 'Reading Glasses', 'Library Key', 'Teacup', 'Candle', 'Blanket',
-  'Slippers', 'Cocoa', 'Armchair', 'Love Letter', 'Locket', 'Moon', 'Champagne', 'Cupcake',
-] as const;
-export type CharacterName = (typeof CHARACTERS)[number];
+export const TRY_AGAIN = 'Something went wrong. Try again in a moment.';
+const REPLIES = '/lounge/confession/replies';
 
-// How someone appears under one confession. `poster` is whoever confessed.
-export type Who =
-  | { kind: 'poster' }
-  | { kind: 'name'; name: string; photoUrl: string | null }
-  // round 2 and up is shown: "Bear 2".
-  | { kind: 'character'; character: CharacterName; round: number };
-export type WhoChoice = 'name' | 'character';
+const key = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
 
-export type TalkReaction = { emoji: string; count: number; reactedByMe: boolean };
-export type Talk = {
-  id: string;
-  text: string;
-  createdAt: string;
-  isMine: boolean;
-  // false: "Just venting", reactions only.
-  adviceWelcome: boolean;
-  repliesOpen: boolean;
-  replyCount: number;
-  reactions: TalkReaction[];
-  // In Past Confessions: read-only.
-  past: boolean;
-};
-export type TalkReply = { id: string; who: Who; text: string; createdAt: string; isMine: boolean };
-export type TalkThread = {
-  talk: Talk;
-  replies: TalkReply[];
-  // How this member already appears here, or null before their first reply.
-  me: Who | null;
-  // The name they'd show if they choose their own.
-  myName: string;
-};
-
-export function whoLabel(who: Who): string {
-  if (who.kind === 'poster') return 'Original Poster';
-  if (who.kind === 'name') return who.name;
-  return who.round > 1 ? `${who.character} ${who.round}` : who.character;
+// Signed out, this reads the guest list: current only, without replies.
+export async function listTalks(view: 'current' | 'past', lastKey: string | null): Promise<{ talks: Talk[]; nextKey: string | null }> {
+  const res = await apiGet<Record<string, unknown>>(
+    `/lounge/confession/list?view=${view}${lastKey ? `&lastKey=${encodeURIComponent(lastKey)}` : ''}`,
+  );
+  return { talks: readList(res?.confessions, readTalk), nextKey: key(res?.nextKey) };
 }
 
-export const replyCountText = (n: number): string => (n === 1 ? '1 reply' : `${n} replies`);
-
-export function toggleTalkReaction(list: TalkReaction[], emoji: string): TalkReaction[] {
-  if (!list.some((r) => r.emoji === emoji)) return [...list, { emoji, count: 1, reactedByMe: true }];
-  return list
-    .map((r) => (r.emoji === emoji ? { ...r, count: r.count + (r.reactedByMe ? -1 : 1), reactedByMe: !r.reactedByMe } : r))
-    .filter((r) => r.count > 0);
+// One page, in the shape useThreadReplies reads.
+export type TalkThread = { talk: Talk; me: TalkMe };
+export async function getReplies(ids: TalkIds, lastKey: string | null): Promise<{ thread: TalkThread; replies: TalkReply[]; nextKey: string | null }> {
+  const res = await apiGet<Record<string, unknown>>(
+    `${REPLIES}?promptId=${encodeURIComponent(ids.promptId)}&submissionSk=${encodeURIComponent(ids.submissionSk)}`
+    + (lastKey ? `&lastKey=${encodeURIComponent(lastKey)}` : ''),
+  );
+  const talk = readTalk(res?.confession);
+  if (!talk) throw new Error('no confession');
+  return { thread: { talk, me: readMe(res.me) }, replies: readList(res.replies, readReply), nextKey: key(res.nextKey) };
 }
 
-// ── Made-up data ───────────────────────────────────────────────────────────
-// In memory: a reload starts over.
+export type TalkFailure =
+  // Screening refused it: their text is kept. `support` opens the support view.
+  | { ok: false; code: null; message: string; support: ConfessionSupport | null }
+  | { ok: false; code: TalkCode | null; message: string; support: null };
+export type TalkSuccess = { ok: true; reply: TalkReply | null; me: TalkMe | null; replyCount: number | null };
+export type TalkResult = TalkSuccess | TalkFailure;
 
-const HOUR = 3600000;
-const ago = (hours: number) => new Date(Date.now() - hours * HOUR).toISOString();
-const char = (character: CharacterName, round = 1): Who => ({ kind: 'character', character, round });
-const named = (name: string): Who => ({ kind: 'name', name, photoUrl: null });
-const POSTER: Who = { kind: 'poster' };
-
-let nextId = 1;
-const reply = (who: Who, hours: number, text: string, isMine = false): TalkReply =>
-  ({ id: `r${nextId++}`, who, text, createdAt: ago(hours), isMine });
-
-function thread(
-  id: string, hours: number, text: string, replies: TalkReply[],
-  t: Partial<Talk> = {}, me: Who | null = null,
-): TalkThread {
-  return {
-    talk: {
-      id, text, createdAt: ago(hours), isMine: false, adviceWelcome: true, repliesOpen: true,
-      replyCount: replies.length, reactions: [], past: hours >= 7 * 24, ...t,
-    },
-    replies, me, myName: 'Sample Member',
-  };
+export function talkFailure(err: unknown): TalkFailure {
+  const e = err instanceof ApiError ? err : null;
+  return { ok: false, code: talkCode(e?.body), message: (e && refusalMessage(e.status, e.body)) ?? TRY_AGAIN, support: null };
 }
 
-const MADE_UP: TalkThread[] = [
-  thread('advice', 6, 'I told my book club I finished it. I never got past chapter three, and now they want me to lead the discussion.', [
-    reply(char('Fox'), 5, 'Honestly? Half of them were probably bluffing too.'),
-    reply(named('Rosa Sample'), 4, 'Lead with questions. Whoever asks the questions never has to answer them.'),
-    reply(POSTER, 3, 'That is exactly what I was hoping someone would say.'),
-    reply(char('Bear', 2), 1, 'Tell them! It makes a better story than the book did.'),
-  ], { reactions: [{ emoji: '😂', count: 9, reactedByMe: false }, { emoji: '🫶', count: 4, reactedByMe: true }] }),
-  thread('venting', 9, 'I am so tired of being the one who remembers every birthday.', [],
-    { adviceWelcome: false, reactions: [{ emoji: '❤️', count: 12, reactedByMe: false }] }),
-  thread('mine', 20, 'I have been pretending to like my sister-in-law\'s cooking for six years. Is it too late to say something?', [
-    reply(char('Teacup'), 18, 'Six years is a commitment. Offer to cook together next time?'),
-    reply(char('Moon'), 15, 'Say you are trying something new and bring a dish.'),
-  ], { isMine: true, reactions: [{ emoji: '😭', count: 3, reactedByMe: false }] }, POSTER),
-  thread('closed', 40, 'I said no to the promotion and nobody at home knows yet.', [
-    reply(char('Lantern'), 38, 'You are allowed to want less. Tell them when you are ready.'),
-    reply(POSTER, 30, 'Thank you. I told them tonight.'),
-  ], { repliesOpen: false, reactions: [{ emoji: '👏', count: 21, reactedByMe: false }] }),
-  thread('new', 2, 'How do you tell a friend you need a little space without losing them?', []),
-  thread('past-advice', 9 * 24, 'I returned a library book four years late. In the dark. Through the slot.', [
-    reply(char('Library Key'), 9 * 24 - 2, 'The librarians have seen worse. You are forgiven.'),
-    reply(named('June Sample'), 9 * 24 - 5, 'Most libraries dropped late fees. Go back in through the front door!'),
-  ], { reactions: [{ emoji: '😂', count: 17, reactedByMe: false }] }),
-  thread('past-venting', 16 * 24, 'Nobody asked how my year went, so: it was hard, and I did it anyway.', [],
-    { adviceWelcome: false, reactions: [{ emoji: '🫶', count: 33, reactedByMe: false }] }),
-];
-
-const find = (id: string): TalkThread => {
-  const t = MADE_UP.find((x) => x.talk.id === id);
-  if (!t) throw new Error('not found');
-  return t;
-};
-
-// The next character: one nobody has here yet, at random. Once all 24 are
-// taken, the set starts again as "Bear 2".
-export function pickCharacter(taken: Who[], random: () => number = Math.random): Who {
-  const used = taken.filter((w) => w.kind === 'character');
-  for (let round = 1; ; round++) {
-    const free = CHARACTERS.filter((c) => !used.some((w) => w.character === c && w.round === round));
-    if (free.length) return char(free[Math.floor(random() * free.length)], round);
+async function act(ids: TalkIds, action: string, fields: Record<string, unknown> = {}): Promise<TalkResult> {
+  try {
+    const res = await apiPost<Record<string, unknown>>(REPLIES, {
+      promptId: ids.promptId, submissionSk: ids.submissionSk, action, ...fields,
+    });
+    if (res?.result === 'rejected_minor' || res?.result === 'rejected_violation') {
+      return { ok: false, code: null, message: key(res.message) ?? "That couldn't be posted. Try rewording it.", support: parseSupport(res.support) };
+    }
+    return {
+      ok: true, reply: readReply(res?.reply), me: res?.me ? readMe(res.me) : null,
+      replyCount: typeof res?.replyCount === 'number' ? res.replyCount : null,
+    };
+  } catch (err) {
+    return talkFailure(err);
   }
 }
 
-// ── Calls ──────────────────────────────────────────────────────────────────
+export const MAX_REPLY = 1000;
 
-export async function loadTalks(past: boolean): Promise<Talk[]> {
-  return MADE_UP.map((t) => t.talk).filter((t) => t.past === past)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-}
+// replyAs only while they haven't chosen here yet.
+export const sendReply = (ids: TalkIds, content: string, replyAs: ReplyAs | null, replyToId: string | null) =>
+  act(ids, 'reply', { content, ...(replyAs && { replyAs }), ...(replyToId && { replyToId }) });
+export const editReply = (ids: TalkIds, replyId: string, content: string) => act(ids, 'edit', { replyId, content });
+export const deleteReply = (ids: TalkIds, replyId: string) => act(ids, 'delete', { replyId });
+export const hideReply = (ids: TalkIds, replyId: string) => act(ids, 'hide', { replyId });
+export const reactToReply = (ids: TalkIds, replyId: string, emoji: string) => act(ids, 'react', { replyId, emoji });
+export const setRepliesOpen = (ids: TalkIds, open: boolean) => act(ids, 'setOpen', { open });
 
-export async function loadThread(id: string): Promise<TalkThread> {
-  const t = find(id);
-  return { ...t, replies: [...t.replies] };
-}
-
-export async function shareTalk(text: string, adviceWelcome: boolean): Promise<void> {
-  MADE_UP.unshift(thread(`t${nextId++}`, 0, text, [], { isMine: true, adviceWelcome }, POSTER));
-}
-
-export async function reactToTalk(id: string, emoji: string): Promise<void> {
-  const t = find(id);
-  t.talk = { ...t.talk, reactions: toggleTalkReaction(t.talk.reactions, emoji) };
-}
-
-// The first reply settles how they appear here; later choices are ignored.
-export async function sendReply(id: string, text: string, choice: WhoChoice | null): Promise<TalkReply> {
-  const t = find(id);
-  if (t.talk.past || !t.talk.adviceWelcome || !t.talk.repliesOpen) throw new Error('closed');
-  if (!t.me) {
-    if (!choice) throw new Error('no choice');
-    t.me = choice === 'name' ? named(t.myName) : pickCharacter(t.replies.map((r) => r.who));
-  }
-  const sent = reply(t.me, 0, text, true);
-  t.replies = [...t.replies, sent];
-  t.talk = { ...t.talk, replyCount: t.replies.length };
-  return sent;
-}
-
-// Only the Original Poster can.
-export async function setRepliesOpen(id: string, open: boolean): Promise<void> {
-  const t = find(id);
-  if (!t.talk.isMine || t.talk.past) throw new Error('not allowed');
-  t.talk = { ...t.talk, repliesOpen: open };
-}
+// The confession's own reactions use the call the page already had.
+export const reactToTalk = (submissionSk: string, emoji: string) =>
+  apiPost('/lounge/confession/react', { submissionSk, emoji });

@@ -1,71 +1,97 @@
 import { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { radius, spacing } from '../../lib/theme';
-import { replyCountText, type Talk, type Who } from '../../lib/confessionReplies';
+import { isPast, replyCountText, type Talk, type Who } from '../../lib/confessionModel';
+import type { ConfessionSupport } from '../../lib/confessions';
 import { timeAgo } from '../../lib/dateUtils';
-import { EmojiTray } from './EmojiTray';
+import { deleteConfession, editConfession } from './confessionActions';
+import { confirmDeletePost } from './deletePost';
+import TalkEditor from './TalkEditor';
+import TalkReactions from './TalkReactions';
 import WhoAvatar from './WhoAvatar';
 
-const POSTER: Who = { kind: 'poster' };
+const POSTER: Who = { type: 'op', label: 'Original Poster', characterKey: null, userId: null, avatarUrl: null };
+
+export type TalkCardActions = {
+  onReact: (talk: Talk, emoji: string) => void;
+  onEdited: (talk: Talk, content: string, editedAt: string) => void;
+  onDeleted: (talk: Talk, message: string) => void;
+  // An edit refused with support: the screen shows it over the page.
+  onSupport: (message: string, support: ConfessionSupport) => void;
+  onToast: (message: string) => void;
+};
 
 // One confession, on the main page, in Past Confessions and above its replies.
-// Without onReact the reactions are only shown; without onOpen there's no way
-// through to the replies (the replies screen itself).
-export default function TalkCard({ talk, onReact, onOpen }: {
-  talk: Talk; onReact?: (emoji: string) => void; onOpen?: () => void;
+// Without onOpen there's no way through to the replies (the replies screen
+// itself). Past ones can only be read.
+export default function TalkCard({ talk, readOnly = false, actions, onOpen }: {
+  talk: Talk; readOnly?: boolean; actions?: TalkCardActions; onOpen?: () => void;
 }) {
-  const [tray, setTray] = useState(false);
-  const pick = (emoji: string) => { setTray(false); onReact?.(emoji); };
-  const canReply = talk.adviceWelcome && talk.repliesOpen && !talk.past;
-  // Nothing behind it: no replies, and none can be added.
-  const hasThread = talk.adviceWelcome && (canReply || talk.replyCount > 0 || talk.isMine);
+  const [editing, setEditing] = useState(false);
+  const past = readOnly || isPast(talk);
+  const act = past ? undefined : actions;
+  const open = talk.replyState === 'open' && !past;
+  // Otherwise there's nothing behind it: no replies, and none can be added.
+  const hasThread = talk.kind === 'advice' && (open || talk.replyCount > 0 || (talk.isOwn && !past));
   const link = talk.replyCount > 0
-    ? `${replyCountText(talk.replyCount)}${canReply || talk.past ? '' : ' · closed'}`
-    : canReply ? (talk.isMine ? 'No replies yet' : 'Be the first to reply') : 'Replies closed';
+    ? `${replyCountText(talk.replyCount)}${open || past ? '' : ' · closed'}`
+    : open ? (talk.isOwn ? 'No replies yet' : 'Be the first to reply') : 'Replies closed';
+
+  const save = async (content: string): Promise<string | null> => {
+    const result = await editConfession(talk.promptId, talk.sk, content);
+    if (result.kind === 'updated') {
+      setEditing(false);
+      act?.onEdited(talk, result.content, result.editedAt);
+      return null;
+    }
+    if (result.kind === 'gone') { act?.onDeleted(talk, result.message); return null; }
+    if (result.kind === 'rejected' && result.support) { act?.onSupport(result.message, result.support); return null; }
+    return result.message;
+  };
+  const remove = () => confirmDeletePost(async () => {
+    const result = await deleteConfession(talk.promptId, talk.sk);
+    if (result.removed) act?.onDeleted(talk, result.message);
+    else act?.onToast(result.message);
+  });
 
   return (
     <View style={styles.card}>
       <View style={styles.head}>
         <WhoAvatar who={POSTER} size={34} />
         <View style={styles.headText}>
-          <Text style={styles.who}>Original Poster{talk.isMine ? ' (you)' : ''}</Text>
-          <Text style={styles.time}>{timeAgo(talk.createdAt)}</Text>
+          <Text style={styles.who}>Original Poster{talk.isOwn ? ' (you)' : ''}</Text>
+          <Text style={styles.time}>{timeAgo(talk.createdAt)}{talk.editedAt ? ' · edited' : ''}</Text>
         </View>
-        <View style={[styles.tag, talk.adviceWelcome && styles.tagAdvice]}>
-          <Text style={[styles.tagText, talk.adviceWelcome && styles.tagTextAdvice]}>
-            {talk.adviceWelcome ? 'Advice welcome' : 'Just venting'}
+        <View style={[styles.tag, talk.kind === 'advice' && styles.tagAdvice]}>
+          <Text style={[styles.tagText, talk.kind === 'advice' && styles.tagTextAdvice]}>
+            {talk.kind === 'advice' ? 'Advice welcome' : 'Just venting'}
           </Text>
         </View>
       </View>
 
-      <Text style={styles.text}>{talk.text}</Text>
-
-      <View style={styles.reactions}>
-        {talk.reactions.map((r) => (
-          <TouchableOpacity
-            key={r.emoji}
-            style={[styles.reaction, r.reactedByMe && styles.reactionMine]}
-            onPress={() => pick(r.emoji)}
-            disabled={!onReact}
-            accessibilityRole={onReact ? 'button' : 'text'}
-            accessibilityLabel={`${r.emoji} ${r.count}`}
-            accessibilityState={onReact ? { selected: r.reactedByMe } : undefined}
-          >
-            <Text style={styles.reactionText}>{r.emoji} {r.count}</Text>
-          </TouchableOpacity>
-        ))}
-        {onReact && (
-          <TouchableOpacity
-            style={[styles.reaction, styles.react]}
-            onPress={() => setTray((v) => !v)}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: tray }}
-          >
-            <Text style={styles.reactText}>React</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-      {tray && <EmojiTray onPick={pick} style={styles.tray} />}
+      {editing && act ? (
+        <TalkEditor initial={talk.content} onSave={save} onCancel={() => setEditing(false)} />
+      ) : (
+        <>
+          <Text style={styles.text}>{talk.content}</Text>
+          <View style={styles.gap} />
+          <TalkReactions reactions={talk.reactions} onReact={act && ((emoji) => act.onReact(talk, emoji))} />
+          {act && talk.isOwn && (talk.canEdit || talk.canDelete) && (
+            <View style={styles.own}>
+              {talk.canEdit && (
+                <TouchableOpacity style={styles.ownButton} onPress={() => setEditing(true)} accessibilityRole="button">
+                  <Text style={styles.ownText}>Edit</Text>
+                </TouchableOpacity>
+              )}
+              {talk.canDelete && (
+                <TouchableOpacity style={styles.ownButton} onPress={remove} accessibilityRole="button">
+                  <Text style={styles.ownText}>Delete</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          )}
+        </>
+      )}
 
       {onOpen && hasThread && (
         <TouchableOpacity style={styles.open} onPress={onOpen} accessibilityRole="button">
@@ -88,13 +114,10 @@ const styles = StyleSheet.create({
   tagText: { fontSize: 12, lineHeight: 17, color: 'rgba(253,250,246,0.8)', fontFamily: 'Nunito_600SemiBold' },
   tagTextAdvice: { color: '#C4A882' },
   text: { fontSize: 16, lineHeight: 24, color: '#FDFAF6', fontFamily: 'Nunito_400Regular_Italic' },
-  reactions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: 12 },
-  reaction: { minHeight: 34, justifyContent: 'center', borderRadius: 999, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'transparent' },
-  reactionMine: { backgroundColor: 'rgba(184,50,85,0.35)', borderColor: '#F5A3BC' },
-  reactionText: { fontSize: 14, color: '#FDFAF6', fontFamily: 'Nunito_600SemiBold' },
-  react: { backgroundColor: 'transparent', borderColor: 'rgba(196,168,130,0.5)' },
-  reactText: { fontSize: 14, color: '#C4A882', fontFamily: 'Nunito_600SemiBold' },
-  tray: { marginTop: spacing.sm },
+  gap: { height: 12 },
+  own: { flexDirection: 'row', gap: spacing.md, marginTop: 4, marginBottom: -8 },
+  ownButton: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
+  ownText: { fontSize: 14, color: '#C4A882', fontFamily: 'Nunito_600SemiBold' },
   open: { minHeight: 44, justifyContent: 'center', marginTop: 12, marginBottom: -8, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.1)' },
   openText: { fontSize: 15, color: '#C4A882', fontFamily: 'Nunito_700Bold' },
 });

@@ -35,6 +35,9 @@ function mergeById<R extends { replyId: string }>(prev: R[], incoming: R[]): R[]
 export function useThreadReplies<T, R extends { replyId: string }>(
   threadId: string | null,
   normalize: (r: R) => R = (r) => r,
+  // Reads a page from somewhere else (confession replies); threadId is then
+  // only what tells one thread from another.
+  readPage?: (lastKey: string | null) => Promise<Page<T, R>>,
 ) {
   const [thread, setThread] = useState<T | null>(null);
   const [replies, setReplies] = useState<R[]>([]);
@@ -54,6 +57,8 @@ export function useThreadReplies<T, R extends { replyId: string }>(
   const generation = useRef(0);
   const normalizeRef = useRef(normalize);
   normalizeRef.current = normalize;
+  const readPageRef = useRef(readPage);
+  readPageRef.current = readPage;
 
   const setNextKey = (k: string | null) => {
     nextKeyRef.current = k;
@@ -61,7 +66,7 @@ export function useThreadReplies<T, R extends { replyId: string }>(
   };
 
   const fetchPage = useCallback((lastKey: string | null) =>
-    apiGet<Page<T, R>>(pagePath(threadId!, lastKey)).then((res) => ({
+    (readPageRef.current?.(lastKey) ?? apiGet<Page<T, R>>(pagePath(threadId!, lastKey))).then((res) => ({
       ...res,
       replies: (res.replies ?? []).map((r) => normalizeRef.current(r)),
     })), [threadId]);

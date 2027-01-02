@@ -49,6 +49,7 @@ const GUEST_REWRITE_EXACT = new Set([
   '/lounge/archive',
   '/lounge/monthly/prompt',
   '/lounge/monthly/submissions',
+  '/lounge/confession/list',
   '/lines',
   '/catalog/filter',
 ]);

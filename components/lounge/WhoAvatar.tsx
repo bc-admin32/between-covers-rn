@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SvgXml } from 'react-native-svg';
 import { OptimizedImage } from '../OptimizedImage';
-import type { Who } from '../../lib/confessionReplies';
+import type { Who } from '../../lib/confessionModel';
 import AnonymousAvatar from './AnonymousAvatar';
 import { CIRCLE, characterXml } from './characterArt';
 
@@ -10,25 +10,24 @@ import { CIRCLE, characterXml } from './characterArt';
 // confessed, a character, or the member's own photo or initial. Hidden from
 // screen readers: the name beside it says the same.
 export default function WhoAvatar({ who, size }: { who: Who; size: number }) {
-  const character = who.kind === 'character' ? who.character : null;
-  const xml = useMemo(() => (character ? characterXml(character) : null), [character]);
-  if (who.kind === 'poster') return <AnonymousAvatar size={size} />;
+  const xml = useMemo(() => (who.characterKey ? characterXml(who.characterKey) : null), [who.characterKey]);
+  if (who.type === 'op') return <AnonymousAvatar size={size} />;
 
   const round = { width: size, height: size, borderRadius: size / 2 };
   return (
     <View
-      style={[styles.circle, round, who.kind === 'name' && styles.named]}
+      style={[styles.circle, round, who.type === 'member' && styles.named]}
       accessible={false}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
       {xml ? (
         <SvgXml xml={xml} width={size} height={size} />
-      ) : who.kind === 'name' && (who.photoUrl ? (
-        <OptimizedImage uri={who.photoUrl} style={round} />
+      ) : who.avatarUrl ? (
+        <OptimizedImage uri={who.avatarUrl} style={round} />
       ) : (
-        <Text style={[styles.initial, { fontSize: size * 0.44 }]} allowFontScaling={false}>{who.name.charAt(0).toUpperCase()}</Text>
-      ))}
+        <Text style={[styles.initial, { fontSize: size * 0.44 }]} allowFontScaling={false}>{who.label.charAt(0).toUpperCase()}</Text>
+      )}
     </View>
   );
 }

@@ -219,7 +219,8 @@ function RootLayout() {
   // in on login, a Fire deepLink) is opened.
   const [launched, setLaunched] = useState(false);
   const segmentsKey = segments.join('/');
-  const onReplyRoute = segments[0] === '(tabs)' && segments[1] === 'lounge' && segments[2] === 'reply';
+  const onReplyRoute = segments[0] === '(tabs)' && segments[1] === 'lounge'
+    && ((segments[2] as string) === 'reply' || (segments[2] as string) === 'post');
   useEffect(() => {
     if (onReplyRoute) return;
     const open = hasLaunchRouted() && isAppArea(segments);

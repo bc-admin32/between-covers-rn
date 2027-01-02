@@ -4,8 +4,13 @@
 //   (legacy)       { screen: 'lounge' }                      → Lounge tab
 //   lounge_reply:  { type: 'lounge_reply', threadId, replyId,
 //                    deepLink: 'lounge/reply?threadId=…&replyId=…' }
+//   lounge_post_reply (a reply to a confession): { type, promptId,
+//                    submissionSk, replyId,
+//                    deepLink: 'lounge/post?promptId=…&submissionSk=…&replyId=…' }
 // Fire OS doesn't come through here: its native ADM handler opens `deepLink`
-// directly, which lands on app/(tabs)/lounge/reply.
+// directly, which lands on app/(tabs)/lounge/reply (or lounge/post).
+
+import { REPLIES_ON, type TalkIds } from './confessionModel';
 
 type NotificationData = Record<string, unknown> | null | undefined;
 
@@ -18,12 +23,31 @@ export function replyRoute(threadId: string, replyId: string | null): string {
   );
 }
 
+// A confession and its replies.
+export const talkRoute = (ids: TalkIds, replyId: string | null = null): string => talkHref('monthly/replies', ids, replyId);
+const talkHref = (screen: string, ids: TalkIds, replyId: string | null): string =>
+  `/(tabs)/lounge/${screen}?promptId=${encodeURIComponent(ids.promptId)}&submissionSk=${encodeURIComponent(ids.submissionSk)}`
+  + (replyId ? `&replyId=${encodeURIComponent(replyId)}` : '');
+
+// A route param. Expo Router decodes once; IDs like THREAD%23… can arrive
+// still encoded.
+export function routeParam(v: string | string[] | undefined): string | null {
+  const first = Array.isArray(v) ? v[0] : v;
+  if (!first) return null;
+  try { return decodeURIComponent(first); } catch { return first; }
+}
+
 export function routeForNotification(data: NotificationData): string | null {
   if (!data) return null;
   if (data.type === 'lounge_reply') {
     const threadId = str(data.threadId);
     // No thread: nothing specific to open, fall back to the Lounge.
     return threadId ? replyRoute(threadId, str(data.replyId)) : '/(tabs)/lounge';
+  }
+  if (REPLIES_ON && data.type === 'lounge_post_reply') {
+    const promptId = str(data.promptId);
+    const submissionSk = str(data.submissionSk);
+    return promptId && submissionSk ? talkHref('post', { promptId, submissionSk }, str(data.replyId)) : '/(tabs)/lounge';
   }
   if (data.type === 'iris_live' || data.screen === 'lounge') return '/(tabs)/lounge';
   return null;

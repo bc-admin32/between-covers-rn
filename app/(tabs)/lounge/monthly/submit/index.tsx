@@ -19,7 +19,7 @@ import ConfessionSupportView from '../../../../../components/lounge/ConfessionSu
 import {
   parseSupport, refusalMessage, shareAgainText, type ConfessionSupport,
 } from '../../../../../lib/confessions';
-import { REPLIES_ON, shareTalk } from '../../../../../lib/confessionReplies';
+import { REPLIES_ON } from '../../../../../lib/confessionModel';
 import AdviceChoice from '../../../../../components/lounge/AdviceChoice';
 
 type Prompt = {
@@ -193,16 +193,12 @@ export default function MonthlySubmitScreen() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      if (REPLIES_ON) {
-        await shareTalk(text.trim(), adviceWelcome);
-        setSubmitted(true);
-        return;
-      }
       const res = await apiPost<{ result?: string; message?: string; support?: unknown }>('/lounge/monthly/submit', {
         promptId,
         content: text.trim(),
         // Confessions are always anonymous.
         anonymous: true,
+        ...(REPLIES_ON && { kind: adviceWelcome ? 'advice' : 'vent' }),
       });
       if (res?.result === 'rejected_minor') {
         // Screening refused it: nothing was posted. Their text is kept.

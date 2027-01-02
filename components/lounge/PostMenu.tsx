@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { apiPost } from '../../lib/api';
-import { hidePost } from './deletePost';
+import { hidePost, type HideResult } from './deletePost';
 import { FORMER_MEMBER_ID } from './formerMember';
 import { useGuest } from '../../lib/useGuest';
 import { spacing, radius } from '../../lib/theme';
@@ -29,12 +29,14 @@ type PostMenuProps = {
   // anonymous included. onHidden removes it from the list.
   sk?: string | null;
   onHidden?: (replyId: string) => void;
+  // Hides it with another call (confession replies); sk isn't needed then.
+  onHide?: () => Promise<HideResult>;
   onBlocked: (userId: string) => void;
   onToast: (msg: string) => void;
 };
 
 export default function PostMenu({
-  threadId, replyId, targetUserId, displayName, isOwn, sk, onHidden, onBlocked, onToast,
+  threadId, replyId, targetUserId, displayName, isOwn, sk, onHidden, onHide, onBlocked, onToast,
 }: PostMenuProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
@@ -66,13 +68,14 @@ export default function PostMenu({
     }
   };
 
-  const canHide = !!sk && !!onHidden;
+  const canHide = (!!sk || !!onHide) && !!onHidden;
   // Deleted members share one id, so blocking it would hide all of their posts.
   const canBlock = !!targetUserId && targetUserId !== FORMER_MEMBER_ID;
   const handleHide = async () => {
     setMenuOpen(false);
-    if (!sk || !onHidden) return;
-    const result = await hidePost(threadId, replyId, sk);
+    if (!onHidden) return;
+    const result = onHide ? await onHide() : sk ? await hidePost(threadId, replyId, sk) : null;
+    if (!result) return;
     if (result.hidden) onHidden(replyId);
     onToast(result.message);
   };

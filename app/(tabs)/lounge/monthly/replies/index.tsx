@@ -1,104 +1,250 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput,
+  ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput,
   TouchableOpacity, View, type ScrollViewInstance,
 } from 'react-native';
-import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import ConfessionSupportView from '../../../../../components/lounge/ConfessionSupportView';
+import { LoadMoreReplies } from '../../../../../components/lounge/LoadMoreReplies';
 import LoungeTopBar from '../../../../../components/lounge/LoungeTopBar';
-import TalkCard from '../../../../../components/lounge/TalkCard';
+import { ReplyAnchor, useReplyAnchor } from '../../../../../components/lounge/ReplyAnchor';
+import TalkCard, { type TalkCardActions } from '../../../../../components/lounge/TalkCard';
+import TalkReplyRow from '../../../../../components/lounge/TalkReplyRow';
 import WhoAvatar from '../../../../../components/lounge/WhoAvatar';
 import {
-  REPLIES_ON, loadThread, reactToTalk, sendReply, setRepliesOpen, toggleTalkReaction, whoLabel,
-  type TalkThread, type WhoChoice,
+  COMMENT_DELETED_MESSAGE, POST_DELETED_TOAST, POST_HIDDEN_TOAST, confirmDeletePost,
+} from '../../../../../components/lounge/deletePost';
+import { useAutoLoad, useThreadReplies } from '../../../../../components/lounge/useThreadReplies';
+import {
+  REPLIES_ON, isPast, toggleTalkReaction, withoutReplies,
+  type ReplyAs, type Talk, type TalkIds, type TalkMe, type TalkReply,
+} from '../../../../../lib/confessionModel';
+import {
+  MAX_REPLY, TRY_AGAIN, deleteReply, editReply, getReplies, hideReply, reactToReply, reactToTalk, sendReply,
+  setRepliesOpen, talkFailure, type TalkFailure, type TalkThread,
 } from '../../../../../lib/confessionReplies';
-import { timeAgo } from '../../../../../lib/dateUtils';
+import type { ConfessionSupport } from '../../../../../lib/confessions';
+import { routeParam } from '../../../../../lib/notificationRoutes';
 import { useLightStatusBarWhileFocused } from '../../../../../lib/statusBarTone';
 import { radius, spacing } from '../../../../../lib/theme';
-import { useGuest } from '../../../../../lib/useGuest';
+import { useGuestRedirect } from '../../../../../lib/useGuest';
 
-const TRY_AGAIN = 'Something went wrong. Try again in a moment.';
+const GONE = "This confession isn't available anymore.";
+// From a notification: read at most this many pages to find the reply.
+const FIND_MAX_PAGES = 10;
 
 // One confession and its replies.
 export default function ConfessionRepliesRoute() {
-  return REPLIES_ON ? <ConfessionReplies /> : <Redirect href="/(tabs)/lounge" />;
+  const params = useLocalSearchParams<{ promptId?: string; submissionSk?: string; replyId?: string }>();
+  const promptId = routeParam(params.promptId);
+  const submissionSk = routeParam(params.submissionSk);
+  // Replies need an account.
+  const waiting = useGuestRedirect('reply', 'confession');
+  if (!REPLIES_ON || !promptId || !submissionSk) return <Redirect href="/(tabs)/lounge" />;
+  if (waiting) return <View style={styles.container} />;
+  const replyId = routeParam(params.replyId);
+  return <ConfessionReplies key={`${submissionSk}|${replyId ?? ''}`} promptId={promptId} submissionSk={submissionSk} targetReplyId={replyId} />;
 }
 
-function ConfessionReplies() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & { targetReplyId: string | null }) {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   useLightStatusBarWhileFocused();
-  const { requireAccount } = useGuest();
-  const [thread, setThread] = useState<TalkThread | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  // Asked once, with their first reply here. Nothing is chosen for them: it
-  // can show their name, and it can't be changed.
-  const [choice, setChoice] = useState<WhoChoice | null>(null);
-  const [text, setText] = useState('');
-  const [busy, setBusy] = useState(false);
+  const ids: TalkIds = { promptId, submissionSk };
   const scrollRef = useRef<ScrollViewInstance>(null);
 
-  useEffect(() => { loadThread(id ?? '').then(setThread).catch(() => setError(TRY_AGAIN)); }, [id]);
+  // Why the first page failed, in the server's words when it has some.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    thread, setThread, replies, setReplies, nextKey, loading,
+    loadingMore, loadMoreFailed, loadMore, loadUntil, loadRest, reloadLoaded,
+  } = useThreadReplies<TalkThread, TalkReply>(submissionSk, undefined, async (lastKey) => {
+    try {
+      return await getReplies({ promptId, submissionSk }, lastKey);
+    } catch (err) {
+      const failure = talkFailure(err);
+      setLoadError(failure.code === 'NOT_AVAILABLE' ? GONE : failure.message);
+      throw err;
+    }
+  });
+  const autoLoad = useAutoLoad(!!nextKey, loadMore);
 
-  const react = (emoji: string) => {
-    if (requireAccount('react', { source: 'confession' })) return;
-    setThread((t) => t && { ...t, talk: { ...t.talk, reactions: toggleTalkReaction(t.talk.reactions, emoji) } });
-    reactToTalk(id, emoji).catch(() => {});
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3000);
+  }, []);
+  useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // Shown over the page, which is hidden, not removed: their text is kept.
+  const [support, setSupport] = useState<{ message: string; support: ConfessionSupport } | null>(null);
+  const closeSupport = useCallback(() => setSupport(null), []);
+  const openSupport = (message: string, s: ConfessionSupport) => {
+    Keyboard.dismiss();
+    setSupport({ message, support: s });
   };
 
-  const canSend = !!text.trim() && !busy && !!(thread?.me || choice);
+  // Opened from a notification: find that reply, then scroll to it.
+  const [searched, setSearched] = useState(!targetReplyId);
+  const searchStarted = useRef(false);
+  useEffect(() => {
+    if (!targetReplyId || searchStarted.current || loading || !thread) return;
+    searchStarted.current = true;
+    loadUntil(targetReplyId, FIND_MAX_PAGES).then((outcome) => {
+      setSearched(true);
+      if (outcome === 'missing') showToast(COMMENT_DELETED_MESSAGE);
+    });
+  }, [loading, thread, targetReplyId, loadUntil, showToast]);
+  const anchor = useReplyAnchor(scrollRef, targetReplyId, !loading && !!thread && searched, replies.map((r) => r.replyId));
+
+  // Asked once, with their first reply here. Nothing is chosen for them: it
+  // can show their name, and it can't be changed.
+  const [replyAs, setReplyAs] = useState<ReplyAs | null>(null);
+  const [text, setText] = useState('');
+  const [replyingTo, setReplyingTo] = useState<TalkReply | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+
+  const setTalk = (edit: (t: Talk) => Talk) => setThread((t) => t && { ...t, talk: edit(t.talk) });
+  const setMe = (edit: (m: TalkMe) => TalkMe) => setThread((t) => t && { ...t, me: edit(t.me) });
+
+  // What a refusal means for this page. Returns the message to show.
+  const refused = (f: TalkFailure): string => {
+    if (f.code === 'CHOOSE_IDENTITY') setMe((m) => ({ ...m, identity: null }));
+    // Changed since it loaded: read it again.
+    if (f.code === 'REPLIES_CLOSED' || f.code === 'READ_ONLY') {
+      setMe((m) => ({ ...m, canReply: false }));
+      setTalk((t) => ({ ...t, replyState: f.code === 'READ_ONLY' ? 'ended' : 'closed' }));
+      reloadLoaded();
+    }
+    return f.message === TRY_AGAIN && f.code === 'CHOOSE_IDENTITY' ? 'Choose how you want to appear first.' : f.message;
+  };
+
+  const me = thread?.me;
+  const canSend = !!text.trim() && !busy && !!(me?.identity || replyAs);
   const send = async () => {
-    if (!canSend || requireAccount('reply', { source: 'confession' })) return;
+    if (!canSend || !me) return;
     setBusy(true);
     setError(null);
-    try {
-      const sent = await sendReply(id, text.trim(), choice);
-      setThread((t) => t && { ...t, me: sent.who, replies: [...t.replies, sent] });
-      setText('');
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch {
-      setError(TRY_AGAIN);
-    } finally {
+    const result = await sendReply(ids, text.trim(), me.identity ? null : replyAs, replyingTo?.replyId ?? null);
+    if (!result.ok) {
       setBusy(false);
+      if (result.support) { openSupport(result.message, result.support); return; }
+      const message = refused(result);
+      setError(message);
+      // The box goes away with the replies, so say it where it can be seen.
+      if (result.code === 'REPLIES_CLOSED' || result.code === 'READ_ONLY') showToast(message);
+      return;
     }
+    setText('');
+    setReplyingTo(null);
+    Keyboard.dismiss();
+    // Replies read oldest first: the rest come before the new one.
+    await loadRest();
+    const sent = result.reply;
+    if (sent) setReplies((prev) => (prev.some((r) => r.replyId === sent.replyId) ? prev : [...prev, sent]));
+    if (result.me) setMe(() => result.me!);
+    setTalk((t) => ({ ...t, replyCount: result.replyCount ?? t.replyCount + 1 }));
+    if (!sent || !result.me) await reloadLoaded();
+    setBusy(false);
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
   const toggleOpen = async () => {
     if (!thread || busy) return;
-    const open = !thread.talk.repliesOpen;
+    const open = thread.talk.replyState !== 'open';
     setBusy(true);
-    setError(null);
-    try {
-      await setRepliesOpen(id, open);
-      setThread((t) => t && { ...t, talk: { ...t.talk, repliesOpen: open } });
-    } catch {
-      setError(TRY_AGAIN);
-    } finally {
-      setBusy(false);
-    }
+    const result = await setRepliesOpen(ids, open);
+    setBusy(false);
+    if (!result.ok) { showToast(refused(result)); return; }
+    setTalk((t) => ({ ...t, replyState: open ? 'open' : 'closed' }));
+    setMe((m) => result.me ?? { ...m, canReply: open });
   };
 
-  const whoOption = (value: WhoChoice, title: string, detail: string) => (
+  const reactReply = async (r: TalkReply, emoji: string) => {
+    const toggle = () => setReplies((prev) => prev.map((x) => (
+      x.replyId === r.replyId ? { ...x, reactions: toggleTalkReaction(x.reactions, emoji) } : x
+    )));
+    toggle();
+    const result = await reactToReply(ids, r.replyId, emoji);
+    if (!result.ok) { toggle(); showToast(refused(result)); }
+  };
+  const saveReply = async (r: TalkReply, content: string): Promise<string | null> => {
+    const result = await editReply(ids, r.replyId, content);
+    if (!result.ok) {
+      // Their edit stays open behind the support view.
+      if (result.support) { openSupport(result.message, result.support); return ''; }
+      return refused(result);
+    }
+    const edited = result.reply ?? { ...r, body: content, editedAt: new Date().toISOString() };
+    setReplies((prev) => prev.map((x) => (x.replyId === r.replyId ? edited : x)));
+    return null;
+  };
+  const removeReply = (r: TalkReply) => confirmDeletePost(async () => {
+    const result = await deleteReply(ids, r.replyId);
+    if (!result.ok) { showToast(refused(result)); return; }
+    setReplies((prev) => withoutReplies(prev, (x) => x.replyId === r.replyId, 'deleted'));
+    setReplyingTo((to) => (to?.replyId === r.replyId ? null : to));
+    setTalk((t) => ({ ...t, replyCount: result.replyCount ?? Math.max(0, t.replyCount - 1) }));
+    showToast(POST_DELETED_TOAST);
+  });
+  const hide = (gone: (r: TalkReply) => boolean) => {
+    setReplies((prev) => withoutReplies(prev, gone, 'hidden'));
+    setReplyingTo((to) => (to && gone(to) ? null : to));
+  };
+
+  const cardActions: TalkCardActions = {
+    onToast: showToast,
+    onSupport: openSupport,
+    onReact: (_talk, emoji) => {
+      const toggle = () => setTalk((t) => ({ ...t, reactions: toggleTalkReaction(t.reactions, emoji) }));
+      toggle();
+      reactToTalk(submissionSk, emoji).catch(toggle);
+    },
+    onEdited: (_talk, content, editedAt) => setTalk((t) => ({ ...t, content, editedAt })),
+    onDeleted: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/lounge' as any); },
+  };
+
+  const whoOption = (value: ReplyAs, title: string, detail: string) => (
     <TouchableOpacity
-      style={[styles.whoOption, choice === value && styles.whoOptionOn]}
-      onPress={() => setChoice(value)}
+      style={[styles.whoOption, replyAs === value && styles.whoOptionOn]}
+      onPress={() => setReplyAs(value)}
       accessibilityRole="radio"
-      accessibilityState={{ checked: choice === value }}
+      accessibilityState={{ checked: replyAs === value }}
       accessibilityLabel={`${title}. ${detail}`}
     >
-      <Text style={[styles.whoTitle, choice === value && styles.onGold]} numberOfLines={1}>{title}</Text>
-      <Text style={[styles.whoDetail, choice === value && styles.onGold]}>{detail}</Text>
+      <Text style={[styles.whoTitle, replyAs === value && styles.onGold]}>{title}</Text>
+      <Text style={[styles.whoDetail, replyAs === value && styles.onGold]}>{detail}</Text>
     </TouchableOpacity>
   );
 
   const talk = thread?.talk;
+  const past = !!talk && isPast(talk);
+  const canReply = !!me?.canReply && !past;
+  const closedByMe = !!me?.canCloseReplies && talk?.replyState === 'closed';
+  const closedNote = !talk ? '' : past ? 'This is a past confession, so it can only be read.'
+    : talk.replyState === 'off' ? 'Just venting. Reactions only.'
+    : talk.replyState === 'closed' ? 'The Original Poster closed replies.'
+    : "You can't reply here right now.";
+
   return (
+    <>
+    {support && <ConfessionSupportView message={support.message} support={support.support} onDone={closeSupport} />}
     <KeyboardAvoidingView
-      style={[styles.container, { paddingTop: insets.top }]}
+      style={[styles.container, { paddingTop: insets.top }, support && styles.hidden]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      {toast && (
+        <View style={[styles.toast, { top: insets.top + spacing.sm }]} pointerEvents="none" accessibilityLiveRegion="polite">
+          <Text style={styles.toastText}>{toast}</Text>
+        </View>
+      )}
       <LoungeTopBar color={PAGE_BG}>
-        <Text style={styles.title} maxFontSizeMultiplier={1.3}>{talk?.past ? 'Past Confession' : 'Confession'}</Text>
+        <Text style={styles.title} maxFontSizeMultiplier={1.3}>{past ? 'Past Confession' : 'Confession'}</Text>
       </LoungeTopBar>
       <ScrollView
         ref={scrollRef}
@@ -106,74 +252,87 @@ function ConfessionReplies() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        {...autoLoad}
       >
-        {!talk || !thread ? (
-          error ? <Text style={styles.note}>{error}</Text> : <ActivityIndicator color="#C4A882" style={{ marginTop: spacing.xl }} />
+        {loading || !talk ? (
+          loading ? <ActivityIndicator color={GOLD} style={{ marginTop: spacing.xl }} /> : <Text style={styles.note}>{loadError ?? TRY_AGAIN}</Text>
         ) : (
           <>
-            <TalkCard talk={talk} onReact={talk.past ? undefined : react} />
+            <TalkCard talk={talk} actions={cardActions} />
 
-            {talk.isMine && !talk.past && talk.adviceWelcome && (
+            {me?.canCloseReplies && !past && (
               <View style={styles.openRow}>
-                <Text style={styles.openText}>{talk.repliesOpen ? 'Replies are open.' : 'You closed replies.'}</Text>
+                <Text style={styles.openText}>{talk.replyState === 'open' ? 'Replies are open.' : 'You closed replies.'}</Text>
                 <TouchableOpacity style={styles.openButton} onPress={toggleOpen} disabled={busy} accessibilityRole="button">
-                  <Text style={styles.openButtonText}>{talk.repliesOpen ? 'Close replies' : 'Reopen replies'}</Text>
+                  <Text style={styles.openButtonText}>{talk.replyState === 'open' ? 'Close replies' : 'Reopen replies'}</Text>
                 </TouchableOpacity>
               </View>
             )}
 
-            {thread.replies.map((r) => (
-              <View key={r.id} style={styles.reply}>
-                <WhoAvatar who={r.who} size={34} />
-                <View style={styles.bubble}>
-                  <Text style={styles.replyHead}>
-                    <Text style={[styles.replyWho, r.who.kind === 'poster' && styles.replyPoster]}>{whoLabel(r.who)}</Text>
-                    {r.isMine ? ' (you)' : ''}  {timeAgo(r.createdAt)}
-                  </Text>
-                  <Text style={styles.replyText}>{r.text}</Text>
-                </View>
-              </View>
+            {replies.map((r) => (
+              <ReplyAnchor key={r.replyId} replyId={r.replyId} anchor={anchor}>
+                <TalkReplyRow
+                  reply={r}
+                  threadId={talk.threadId}
+                  onReplyTo={canReply ? () => { setReplyingTo(r); inputRef.current?.focus(); } : undefined}
+                  onReact={past ? undefined : (emoji) => reactReply(r, emoji)}
+                  onSave={past ? undefined : (content) => saveReply(r, content)}
+                  onDelete={past ? undefined : () => removeReply(r)}
+                  onHide={past ? undefined : async () => {
+                    const result = await hideReply(ids, r.replyId);
+                    return result.ok ? { hidden: true, message: POST_HIDDEN_TOAST } : { hidden: false, message: refused(result) };
+                  }}
+                  onHidden={() => hide((x) => x.replyId === r.replyId)}
+                  onBlocked={(userId) => hide((x) => x.author.userId === userId)}
+                  onToast={showToast}
+                />
+              </ReplyAnchor>
             ))}
-            {talk.adviceWelcome && talk.repliesOpen && !talk.past && thread.replies.length === 0 && (
-              <Text style={styles.note}>{talk.isMine ? 'No replies yet.' : 'No replies yet. Yours could be the first.'}</Text>
+            {canReply && replies.length === 0 && !nextKey && (
+              <Text style={styles.note}>{me?.isOriginalPoster ? 'No replies yet.' : 'No replies yet. Yours could be the first.'}</Text>
             )}
+            <LoadMoreReplies hasMore={!!nextKey} loading={loadingMore} failed={loadMoreFailed} onPress={loadMore} tone="dark" />
           </>
         )}
       </ScrollView>
 
       {/* Outside the ScrollView, so it stays above the keyboard. */}
-      {talk && thread && (talk.past || !talk.adviceWelcome || !talk.repliesOpen ? (
+      {talk && me && (!canReply ? (
         // The Original Poster already has this beside Reopen.
-        (talk.past || !talk.isMine) && (
-          <View style={styles.footer}>
-            <Text style={[styles.note, styles.center]}>
-              {talk.past ? 'This is a past confession, so it can only be read.'
-                : !talk.adviceWelcome ? 'Just venting. Reactions only.'
-                : 'The Original Poster closed replies.'}
-            </Text>
-          </View>
+        !closedByMe && (
+          <View style={styles.footer}><Text style={[styles.note, styles.center]}>{closedNote}</Text></View>
         )
       ) : (
         <View style={styles.footer}>
-          {thread.me ? (
+          {replyingTo && (
+            <View style={styles.toRow}>
+              <Text style={styles.toText} numberOfLines={1}>↩ Replying to {replyingTo.author.label}</Text>
+              <TouchableOpacity style={styles.toCancel} onPress={() => setReplyingTo(null)} accessibilityRole="button" accessibilityLabel="Stop replying to them">
+                <Text style={styles.toText}>✕</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {me.identity ? (
             <View style={styles.asRow}>
-              <WhoAvatar who={thread.me} size={24} />
-              <Text style={styles.asText}>Replying as {whoLabel(thread.me)}</Text>
+              <WhoAvatar who={me.identity} size={24} />
+              <Text style={styles.asText}>Replying as {me.identity.label}</Text>
             </View>
           ) : (
             <>
               <Text style={styles.asText}>How should you appear? You can't change it for this confession.</Text>
               <View style={styles.whoRow} accessibilityRole="radiogroup">
                 {whoOption('character', 'As a character', 'Picked at random')}
-                {whoOption('name', thread.myName, 'Your name')}
+                {whoOption('name', 'As myself', 'Your name and photo')}
               </View>
             </>
           )}
           {error && <Text style={styles.error} accessibilityLiveRegion="polite">{error}</Text>}
           <View style={styles.inputRow}>
             <TextInput
+              ref={inputRef}
               value={text}
               onChangeText={setText}
+              maxLength={MAX_REPLY}
               multiline
               placeholder="Write a reply…"
               placeholderTextColor="rgba(253,250,246,0.6)"
@@ -189,9 +348,11 @@ function ConfessionReplies() {
               <Text style={styles.sendText}>{busy ? 'Sending…' : 'Reply'}</Text>
             </TouchableOpacity>
           </View>
+          {text.length >= MAX_REPLY - 100 && <Text style={styles.count}>{text.length} of {MAX_REPLY}</Text>}
         </View>
       ))}
     </KeyboardAvoidingView>
+    </>
   );
 }
 
@@ -210,12 +371,6 @@ const styles = StyleSheet.create({
   openText: { fontSize: 15, color: 'rgba(253,250,246,0.8)', fontFamily: 'Nunito_400Regular' },
   openButton: { minHeight: 44, justifyContent: 'center', borderRadius: 999, borderWidth: 1, borderColor: GOLD, paddingHorizontal: spacing.md },
   openButtonText: { fontSize: 15, color: GOLD, fontFamily: 'Nunito_700Bold' },
-  reply: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
-  bubble: { flex: 1, backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: radius.lg, borderTopLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10 },
-  replyHead: { fontSize: 12, lineHeight: 18, color: 'rgba(253,250,246,0.65)', fontFamily: 'Nunito_400Regular' },
-  replyWho: { fontSize: 14, color: IVORY, fontFamily: 'Nunito_700Bold' },
-  replyPoster: { color: GOLD },
-  replyText: { fontSize: 15, lineHeight: 22, color: IVORY, fontFamily: 'Nunito_400Regular', marginTop: 2 },
   footer: { paddingHorizontal: spacing.md, paddingVertical: 12, gap: spacing.sm, backgroundColor: PAGE_BG, borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.12)' },
   asRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   asText: { flexShrink: 1, fontSize: 14, lineHeight: 20, color: IVORY, fontFamily: 'Nunito_600SemiBold' },
@@ -225,6 +380,13 @@ const styles = StyleSheet.create({
   whoTitle: { fontSize: 15, lineHeight: 20, color: IVORY, fontFamily: 'Nunito_700Bold' },
   whoDetail: { fontSize: 13, lineHeight: 18, color: 'rgba(253,250,246,0.8)', fontFamily: 'Nunito_400Regular' },
   onGold: { color: PAGE_BG },
+  toRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing.sm },
+  toText: { flex: 1, fontSize: 14, lineHeight: 20, color: GOLD, fontFamily: 'Nunito_600SemiBold' },
+  toCancel: { minHeight: 36, minWidth: 44, alignItems: 'flex-end', justifyContent: 'center' },
+  count: { fontSize: 13, color: 'rgba(253,250,246,0.8)', fontFamily: 'Nunito_400Regular' },
+  hidden: { display: 'none' },
+  toast: { position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 60, elevation: 8, backgroundColor: 'rgba(253,250,246,0.97)', borderRadius: 12, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  toastText: { fontSize: 14, color: PAGE_BG, fontFamily: 'Nunito_600SemiBold', textAlign: 'center' },
   error: { fontSize: 15, lineHeight: 22, color: '#F5A3BC', fontFamily: 'Nunito_400Regular' },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: spacing.sm },
   input: {

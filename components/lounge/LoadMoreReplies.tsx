@@ -5,12 +5,13 @@ import { spacing } from '../../lib/theme';
 // own as the member nears the bottom; this is the fallback (short pages, a
 // failed load): a spinner while loading, else a tappable "Load more replies"
 // (or a retry after a failure).
-export function LoadMoreReplies({ hasMore, loading, failed, onPress, tone = 'light' }: {
+export function LoadMoreReplies({ hasMore, loading, failed, onPress, tone = 'light', what = 'replies' }: {
   hasMore: boolean;
   loading: boolean;
   failed: boolean;
   onPress: () => void;
   tone?: 'light' | 'dark';
+  what?: string;
 }) {
   if (!hasMore) return null;
   const color = tone === 'dark' ? '#C4A882' : '#B83255';
@@ -24,7 +25,7 @@ export function LoadMoreReplies({ hasMore, loading, failed, onPress, tone = 'lig
   return (
     <TouchableOpacity style={styles.row} onPress={onPress} accessibilityRole="button">
       <Text style={[styles.text, { color }]}>
-        {failed ? "Couldn't load more replies — tap to retry" : 'Load more replies'}
+        {failed ? `Couldn't load more ${what} — tap to retry` : `Load more ${what}`}
       </Text>
     </TouchableOpacity>
   );
