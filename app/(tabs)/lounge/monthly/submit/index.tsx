@@ -113,14 +113,6 @@ export default function MonthlySubmitScreen() {
     return () => clearTimeout(t);
   }, [hasMessage, keyboardOpen]);
 
-  // Typing at the end of the box: keep the line being written above the button.
-  const caret = useRef(0);
-  const followCaret = (value: string) => {
-    setTimeout(() => {
-      if (value && caret.current >= value.length) scrollRef.current?.scrollToEnd({ animated: false });
-    }, 0);
-  };
-
   const loadPrompt = useCallback(() => {
     if (!promptId) return Promise.resolve();
     return apiGet<{ prompt: Prompt }>(`/lounge/monthly/prompt?promptId=${promptId}`)
@@ -277,7 +269,7 @@ export default function MonthlySubmitScreen() {
       <ScrollView
         ref={scrollRef}
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, keyboardOpen && styles.typingContent]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -290,12 +282,10 @@ export default function MonthlySubmitScreen() {
               <TextInput
                 value={editText}
                 onChangeText={setEditText}
-                onSelectionChange={(e) => { caret.current = e.nativeEvent.selection.end; }}
-                onContentSizeChange={() => followCaret(editText)}
                 multiline
                 autoFocus
                 placeholderTextColor="rgba(196,168,130,0.5)"
-                style={styles.input}
+                style={[styles.input, keyboardOpen ? styles.typingInput : styles.restingInput]}
               />
               {editError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{editError}</Text>}
             </>
@@ -335,12 +325,10 @@ export default function MonthlySubmitScreen() {
         <TextInput
           value={text}
           onChangeText={setText}
-          onSelectionChange={(e) => { caret.current = e.nativeEvent.selection.end; }}
-          onContentSizeChange={() => followCaret(text)}
           multiline
           placeholder="Write your confession…"
           placeholderTextColor="rgba(196,168,130,0.5)"
-          style={styles.input}
+          style={[styles.input, keyboardOpen ? styles.typingInput : styles.restingInput]}
         />
 
         {submitError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{submitError}</Text>}
@@ -388,8 +376,8 @@ const styles = StyleSheet.create({
   footer: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: PAGE_BG },
   scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl },
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  title: { fontSize: 28, flex: 1, color: '#FDFAF6', fontStyle: 'italic', fontWeight: '700', lineHeight: 34 },
-  body: { fontSize: 14, color: 'rgba(253,250,246,0.6)', lineHeight: 22, marginBottom: spacing.md },
+  title: { fontSize: 28, flex: 1, color: '#FDFAF6', fontFamily: 'Nunito_700Bold_Italic', lineHeight: 34 },
+  body: { fontSize: 14, fontFamily: 'Nunito_400Regular', color: 'rgba(253,250,246,0.6)', lineHeight: 22, marginBottom: spacing.md },
   input: {
     backgroundColor: 'rgba(253,250,246,0.07)',
     borderRadius: radius.md,
@@ -398,34 +386,40 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     fontSize: 16,
     color: '#FDFAF6',
-    fontStyle: 'italic',
+    fontFamily: 'Nunito_400Regular_Italic',
     lineHeight: 24,
     minHeight: 160,
     textAlignVertical: 'top',
     marginBottom: spacing.lg,
   },
+  // While typing: the page is exactly the space left above the keyboard, and
+  // the box fills it, so its top can't slide under the title.
+  typingContent: { flex: 1, paddingBottom: spacing.sm },
+  typingInput: { flex: 1, minHeight: 0, marginBottom: 0 },
+  // Otherwise it grows a little, then longer text scrolls inside it.
+  restingInput: { maxHeight: 256 },
   // 8.7:1 on the page.
-  submitError: { fontSize: 16, lineHeight: 24, color: '#F5A3BC', marginBottom: spacing.sm },
+  submitError: { fontSize: 16, fontFamily: 'Nunito_400Regular', lineHeight: 24, color: '#F5A3BC', marginBottom: spacing.sm },
   submitButton: { borderRadius: 999, paddingVertical: 14, backgroundColor: '#B83255', alignItems: 'center' },
   submitButtonDisabled: { backgroundColor: '#6A5969' },
-  submitButtonText: { fontSize: 15, fontWeight: '600', color: '#fff' },
-  loadingText: { fontSize: 14, color: '#C4A882', marginTop: spacing.sm },
-  errorText: { fontSize: 14, color: 'rgba(253,250,246,0.6)', textAlign: 'center' },
+  submitButtonText: { fontSize: 15, fontFamily: 'Nunito_700Bold', color: '#fff' },
+  loadingText: { fontSize: 14, fontFamily: 'Nunito_400Regular', color: '#C4A882', marginTop: spacing.sm },
+  errorText: { fontSize: 14, fontFamily: 'Nunito_400Regular', color: 'rgba(253,250,246,0.6)', textAlign: 'center' },
   backLink: { marginTop: spacing.md },
-  backLinkText: { fontSize: 14, color: '#C4A882', textDecorationLine: 'underline' },
-  successTitle: { fontSize: 32, color: '#FDFAF6', fontStyle: 'italic', fontWeight: '700', textAlign: 'center', marginBottom: spacing.xl },
+  backLinkText: { fontSize: 14, fontFamily: 'Nunito_600SemiBold', color: '#C4A882', textDecorationLine: 'underline' },
+  successTitle: { fontSize: 32, color: '#FDFAF6', fontFamily: 'Nunito_700Bold_Italic', textAlign: 'center', marginBottom: spacing.xl },
   doneButton: { borderRadius: 999, paddingHorizontal: 32, paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
-  doneButtonText: { fontSize: 14, fontWeight: '600', color: '#C4A882' },
+  doneButtonText: { fontSize: 14, fontFamily: 'Nunito_700Bold', color: '#C4A882' },
   // The member's own confession (already submitted).
   sharedTitle: { fontSize: 16, lineHeight: 22, color: '#C4A882', fontFamily: 'Nunito_700Bold' },
   sharedWhen: { fontSize: 15, lineHeight: 22, color: 'rgba(253,250,246,0.85)', fontFamily: 'Nunito_400Regular', marginBottom: spacing.md },
-  ownLabel: { fontSize: 12, color: '#C4A882', fontWeight: '600', letterSpacing: 1, marginBottom: spacing.sm },
+  ownLabel: { fontSize: 12, color: '#C4A882', fontFamily: 'Nunito_700Bold', letterSpacing: 1, marginBottom: spacing.sm },
   ownBox: { backgroundColor: 'rgba(253,250,246,0.07)', borderRadius: radius.md, padding: spacing.md, borderWidth: 0.5, borderColor: 'rgba(196,168,130,0.2)', marginBottom: spacing.lg },
-  ownText: { fontSize: 15, fontStyle: 'italic', color: 'rgba(253,250,246,0.85)', lineHeight: 22 },
-  ownEdited: { fontSize: 11, color: 'rgba(253,250,246,0.4)', marginTop: spacing.sm },
+  ownText: { fontSize: 15, fontFamily: 'Nunito_400Regular_Italic', color: 'rgba(253,250,246,0.85)', lineHeight: 22 },
+  ownEdited: { fontSize: 11, fontFamily: 'Nunito_400Regular', color: 'rgba(253,250,246,0.4)', marginTop: spacing.sm },
   ownButtonRow: { flexDirection: 'row', justifyContent: 'center', gap: spacing.sm },
   ownOutlineButton: { borderRadius: 999, paddingHorizontal: 24, paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
-  ownOutlineButtonText: { fontSize: 14, fontWeight: '600', color: '#C4A882' },
+  ownOutlineButtonText: { fontSize: 14, fontFamily: 'Nunito_700Bold', color: '#C4A882' },
   ownSaveButton: { borderRadius: 999, paddingHorizontal: 28, paddingVertical: 12, backgroundColor: '#B83255', alignItems: 'center' },
   toast: {
     position: 'absolute', left: spacing.lg, right: spacing.lg, zIndex: 10,
