@@ -5,6 +5,7 @@ import {
   Platform, Keyboard,
 } from 'react-native';
 import LoungeTopBar from '../../../../components/lounge/LoungeTopBar';
+import ReplyArrow from '../../../../components/lounge/ReplyArrow';
 import type { ScrollViewInstance } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useLocalSearchParams } from 'expo-router';
@@ -162,19 +163,20 @@ function ReplyCard({ reply, onReact, onReplyTo, onEdit, onDelete, onHidden, onBl
         {reply.replyTo && (
           <View style={styles.replyToBar}>
             <View style={styles.replyToLine} />
+            <ReplyArrow size={12} lineHeight={15} />
             {reply.replyTo.deleted ? (
               // The quoted post was deleted: no name, no text.
-              <Text style={styles.replyToText}>↩ deleted comment</Text>
+              <Text style={styles.replyToText}>deleted comment</Text>
             ) : reply.replyTo.hidden ? (
               // Blocked member's / hidden post: no name, no text.
-              <Text style={styles.replyToText}>↩ hidden comment</Text>
+              <Text style={styles.replyToText}>hidden comment</Text>
             ) : reply.replyTo.spoiler ? (
               <Text style={styles.replyToText}>
-                ↩ Replying to <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text> · spoiler
+                Replying to <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text> · spoiler
               </Text>
             ) : (
               <Text style={styles.replyToText}>
-                <Text style={styles.replyToName}>↩ {quotedName(reply.replyTo.displayName)}</Text>
+                <Text style={styles.replyToName}>{quotedName(reply.replyTo.displayName)}</Text>
                 {reply.replyTo.bodySnippet && ` ${reply.replyTo.bodySnippet}`}
               </Text>
             )}
@@ -709,8 +711,9 @@ export default function LoungeThreadScreen() {
         <View style={[styles.composer, { paddingBottom: spacing.sm }]}>
           {replyingTo && (
             <View style={styles.replyingToBar}>
+              <ReplyArrow size={12} lineHeight={15} />
               <Text style={styles.replyingToText}>
-                ↩ Replying to <Text style={styles.replyingToName}>{replyingToName(replyingTo)}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
+                Replying to <Text style={styles.replyingToName}>{replyingToName(replyingTo)}</Text>{replyingTo.spoiler ? ' · spoiler' : ''}
               </Text>
               <TouchableOpacity onPress={() => setReplyingTo(null)}>
                 <Text style={styles.replyingToClose}>✕</Text>
@@ -820,7 +823,7 @@ const styles = StyleSheet.create({
   replyContent: { flex: 1 },
   replyToBar: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.xs, marginBottom: spacing.xs },
   replyToLine: { width: 2, borderRadius: 1, backgroundColor: '#C4A882', opacity: 0.5, alignSelf: 'stretch', minHeight: 16 },
-  replyToText: { fontSize: 11, color: '#B09A7E', flex: 1 },
+  replyToText: { fontSize: 11, lineHeight: 15, color: '#B09A7E', flex: 1 },
   replyToName: { fontWeight: '600', color: '#C4A882' },
   bubble: { borderRadius: 16, borderTopLeftRadius: 4, padding: spacing.md, marginBottom: spacing.xs },
   userBubble: { backgroundColor: '#FDFAF6', borderWidth: 1, borderColor: '#EDE8DF' },
@@ -865,8 +868,8 @@ const styles = StyleSheet.create({
   closedText: { fontSize: 13, color: '#B09A7E' },
   closedSubtext: { fontSize: 11, color: '#C4A882' },
   composer: { borderTopWidth: 1, borderTopColor: 'rgba(196,168,130,0.3)', backgroundColor: '#F0EDE4', paddingTop: spacing.sm },
-  replyingToBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
-  replyingToText: { fontSize: 11, color: '#C4A882' },
+  replyingToBar: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, paddingHorizontal: spacing.md, paddingBottom: spacing.xs },
+  replyingToText: { flex: 1, fontSize: 11, lineHeight: 15, color: '#C4A882' },
   replyingToName: { fontWeight: '600', color: '#B83255' },
   replyingToClose: { fontSize: 12, color: '#B09A7E' },
   composerEmojiTray: { paddingHorizontal: spacing.sm, paddingBottom: spacing.sm },

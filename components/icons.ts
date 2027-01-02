@@ -8,6 +8,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import type { Icon } from 'phosphor-react-native';
 
+export const ArrowUUpLeft: Icon = require('phosphor-react-native/src/icons/ArrowUUpLeft').default;
 export const ArrowsDownUp: Icon = require('phosphor-react-native/src/icons/ArrowsDownUp').default;
 export const ArrowRight: Icon = require('phosphor-react-native/src/icons/ArrowRight').default;
 export const Book: Icon = require('phosphor-react-native/src/icons/Book').default;

@@ -7,6 +7,7 @@ import { draftFor, keepDraft } from '../../lib/repliesSwitch';
 import { timeAgo } from '../../lib/dateUtils';
 import type { HideResult } from './deletePost';
 import PostMenu from './PostMenu';
+import ReplyArrow from './ReplyArrow';
 import TalkEditor from './TalkEditor';
 import TalkReactions from './TalkReactions';
 import WhoAvatar from './WhoAvatar';
@@ -63,10 +64,13 @@ export default function TalkReplyRow({ reply, threadId, onReplyTo, onReact, onSa
             {!hasActions && !onReact && menu}
           </View>
           {replyTo && (
-            <Text style={styles.quote} numberOfLines={2}>
-              {replyTo.kind === 'deleted' ? '↩ deleted comment' : replyTo.kind === 'hidden' ? '↩ hidden comment'
-                : <><Text style={styles.quoteWho}>↩ {replyTo.label}</Text>  {replyTo.snippet}</>}
-            </Text>
+            <View style={styles.quote}>
+              <ReplyArrow size={13} lineHeight={19} />
+              <Text style={styles.quoteText} numberOfLines={2}>
+                {replyTo.kind === 'deleted' ? 'deleted comment' : replyTo.kind === 'hidden' ? 'hidden comment'
+                  : <><Text style={styles.quoteWho}>{replyTo.label}</Text>  {replyTo.snippet}</>}
+              </Text>
+            </View>
           )}
           {editing && onSave ? (
             <TalkEditor
@@ -116,7 +120,8 @@ const styles = StyleSheet.create({
   head: { flex: 1, fontSize: 12, lineHeight: 18, color: 'rgba(253,250,246,0.65)', fontFamily: 'Nunito_400Regular' },
   who: { fontSize: 14, color: '#FDFAF6', fontFamily: 'Nunito_700Bold' },
   op: { color: '#C4A882' },
-  quote: { fontSize: 13, lineHeight: 19, color: 'rgba(253,250,246,0.75)', fontFamily: 'Nunito_400Regular', borderLeftWidth: 2, borderLeftColor: '#C4A882', paddingLeft: spacing.sm, marginVertical: 4 },
+  quoteText: { flex: 1, fontSize: 13, lineHeight: 19, color: 'rgba(253,250,246,0.75)', fontFamily: 'Nunito_400Regular' },
+  quote: { flexDirection: 'row', gap: 4, borderLeftWidth: 2, borderLeftColor: '#C4A882', paddingLeft: spacing.sm, marginVertical: 4 },
   quoteWho: { fontFamily: 'Nunito_700Bold' },
   text: { fontSize: 15, lineHeight: 22, color: '#FDFAF6', fontFamily: 'Nunito_400Regular', marginTop: 2 },
   reactions: { marginTop: 6 },

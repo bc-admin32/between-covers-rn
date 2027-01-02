@@ -10,6 +10,7 @@ import { LoadMoreReplies } from '../../../../../components/lounge/LoadMoreReplie
 import LoungeTopBar from '../../../../../components/lounge/LoungeTopBar';
 import { ReplyAnchor, useReplyAnchor } from '../../../../../components/lounge/ReplyAnchor';
 import TalkCard, { type TalkCardActions } from '../../../../../components/lounge/TalkCard';
+import ReplyArrow from '../../../../../components/lounge/ReplyArrow';
 import TalkReplyRow from '../../../../../components/lounge/TalkReplyRow';
 import WhoAvatar from '../../../../../components/lounge/WhoAvatar';
 import {
@@ -327,7 +328,8 @@ function ConfessionReplies({ promptId, submissionSk, targetReplyId }: TalkIds & 
         <View style={styles.footer}>
           {replyingTo && (
             <View style={styles.toRow}>
-              <Text style={styles.toText} numberOfLines={1}>↩ Replying to {replyingTo.author.label}</Text>
+              <ReplyArrow size={14} lineHeight={20} />
+              <Text style={styles.toText} numberOfLines={1}>Replying to {replyingTo.author.label}</Text>
               <TouchableOpacity style={styles.toCancel} onPress={() => setReplyingTo(null)} accessibilityRole="button" accessibilityLabel="Stop replying to them">
                 <Text style={styles.toText}>✕</Text>
               </TouchableOpacity>
