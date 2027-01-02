@@ -280,7 +280,7 @@ export default function MonthlySubmitScreen() {
                 multiline
                 autoFocus
                 placeholderTextColor="rgba(196,168,130,0.5)"
-                style={[styles.input, keyboardOpen && styles.typingInput]}
+                style={[styles.input, keyboardOpen ? styles.typingInput : styles.restingInput]}
               />
               {editError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{editError}</Text>}
             </>
@@ -322,7 +322,7 @@ export default function MonthlySubmitScreen() {
           multiline
           placeholder="Write your confession…"
           placeholderTextColor="rgba(196,168,130,0.5)"
-          style={[styles.input, keyboardOpen && styles.typingInput]}
+          style={[styles.input, keyboardOpen ? styles.typingInput : styles.restingInput]}
         />
 
         {submitError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{submitError}</Text>}
@@ -383,15 +383,15 @@ const styles = StyleSheet.create({
     fontFamily: 'Nunito_400Regular_Italic',
     lineHeight: 24,
     minHeight: 160,
-    // Longer text scrolls inside the box.
-    maxHeight: 256,
     textAlignVertical: 'top',
     marginBottom: spacing.lg,
   },
   // While typing: the page is exactly the space left above the keyboard, and
   // the box fills it, so its top can't slide under the title.
   typingContent: { flex: 1, paddingBottom: spacing.sm },
-  typingInput: { flex: 1, minHeight: 0, maxHeight: undefined, marginBottom: 0 },
+  typingInput: { flex: 1, minHeight: 0, marginBottom: 0 },
+  // Otherwise it grows a little, then longer text scrolls inside it.
+  restingInput: { maxHeight: 256 },
   // 8.7:1 on the page.
   submitError: { fontSize: 16, fontFamily: 'Nunito_400Regular', lineHeight: 24, color: '#F5A3BC', marginBottom: spacing.sm },
   submitButton: { borderRadius: 999, paddingVertical: 14, backgroundColor: '#B83255', alignItems: 'center' },
