@@ -39,6 +39,7 @@ export const ListBullets: Icon = require('phosphor-react-native/src/icons/ListBu
 export const LockSimple: Icon = require('phosphor-react-native/src/icons/LockSimple').default;
 export const MagnifyingGlass: Icon = require('phosphor-react-native/src/icons/MagnifyingGlass').default;
 export const Microphone: Icon = require('phosphor-react-native/src/icons/Microphone').default;
+export const Play: Icon = require('phosphor-react-native/src/icons/Play').default;
 export const Plus: Icon = require('phosphor-react-native/src/icons/Plus').default;
 export const Scales: Icon = require('phosphor-react-native/src/icons/Scales').default;
 export const SignOut: Icon = require('phosphor-react-native/src/icons/SignOut').default;

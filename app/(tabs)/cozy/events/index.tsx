@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, ScrollView, Modal, TextInput,
-  StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, Linking,
+  StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, Linking, useWindowDimensions,
 } from 'react-native';
 import { Image } from 'expo-image';
-import { CaretLeft } from '../../../../components/icons';
+import { CaretLeft, Play } from '../../../../components/icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { monthEvents } from '../../../../lib/cozyEvents';
 import { parseLocalDate } from '../../../../lib/dateUtils';
@@ -301,6 +301,7 @@ function EventModal({ event, initialTab, onClose }: {
 
 export default function CozyEventsScreen() {
   const router = useRouter();
+  const { fontScale } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const playroom = usePlayroom();
   const [status, setStatus] = useState<EventStatus | null>(null);
@@ -428,7 +429,9 @@ export default function CozyEventsScreen() {
             {isLive && <View style={{ marginBottom: spacing.sm }}><LiveBadge viewerCount={status?.viewerCount ?? 0} /></View>}
             {isReplay && (
               <View style={styles.replayBadge}>
-                <Text style={styles.replayBadgeText}>▶ Replay</Text>
+                {/* An icon: iPhones draw the ▶ character as a blue emoji. */}
+                <Play size={10 * fontScale} color="#A9C0D4" weight="fill" />
+                <Text style={styles.replayBadgeText}>Replay</Text>
               </View>
             )}
 
@@ -519,7 +522,7 @@ const styles = StyleSheet.create({
   liveBadge: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#B83255', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'flex-start' },
   liveDot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: '#fff' },
   liveBadgeText: { fontSize: 11, fontWeight: '700', color: '#fff', letterSpacing: 0.6, textTransform: 'uppercase' },
-  replayBadge: { backgroundColor: '#0F2A48', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'flex-start', marginBottom: spacing.sm },
+  replayBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#0F2A48', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 4, alignSelf: 'flex-start', marginBottom: spacing.sm },
   replayBadgeText: { fontSize: 11, fontWeight: '700', color: '#A9C0D4', letterSpacing: 0.6, textTransform: 'uppercase' },
   eventCover: { width: '100%', height: 200, borderRadius: 18, marginBottom: spacing.lg },
   eventTitle: { fontSize: 26, fontWeight: '600', fontStyle: 'italic', color: '#0F2A48', lineHeight: 32, marginBottom: 6 },
