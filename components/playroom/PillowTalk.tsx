@@ -8,6 +8,7 @@ import { formatWeekRange } from '../../lib/dateUtils';
 import { communityReadQuery } from '../../lib/communityRead';
 import { CaretDown, CaretRight, CaretUp } from '../icons';
 import { withoutBold } from '../../lib/plainText';
+import { shareAgainText } from '../../lib/confessions';
 import { LINES_TAGLINE, useOpenLines } from '../lines/LinesEntryRow';
 import LoungeTopBar from '../lounge/LoungeTopBar';
 import type { PollOption, Section } from '../../app/(tabs)/lounge/index';
@@ -61,7 +62,7 @@ export default function PillowTalk({
 }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  // The Confessional's monthly prompt is behind a tap.
+  // The Confessional's prompt is behind a tap.
   const [promptOpen, setPromptOpen] = useState(false);
 
   const openThread = (threadId: string) => router.push(`/lounge/thread?id=${encodeURIComponent(threadId)}` as any);
@@ -69,6 +70,7 @@ export default function PillowTalk({
     router.push(`/(tabs)/lounge/monthly?promptId=${promptId}` as any);
 
   const prompt = monthly ? splitLeadingEmoji(monthly.title) : null;
+  const shareAgain = shareAgainText(monthly?.nextPostAt);
   // Between the Lines is the way into the book whenever it's available. If it
   // isn't, the top card opens the Community Read discussion, which also gets its
   // full card at the bottom, so there's always one to join.
@@ -159,14 +161,14 @@ export default function PillowTalk({
             <Text style={styles.confessionalTitle}>The Confessional</Text>
             <Text style={styles.confessionalTagline}>Some things are too good to keep to yourself.</Text>
 
-            {/* The month's prompt, behind a tap. */}
+            {/* The prompt, behind a tap. */}
             <TouchableOpacity
               style={styles.promptToggle}
               onPress={() => setPromptOpen((v) => !v)}
               accessibilityRole="button"
               accessibilityState={{ expanded: promptOpen }}
             >
-              <Text style={styles.promptToggleText}>{promptOpen ? "Hide this month's prompt" : "See this month's prompt"}</Text>
+              <Text style={styles.promptToggleText}>{promptOpen ? 'Hide the prompt' : 'See the prompt'}</Text>
               {promptOpen ? <CaretUp size={14} color={GOLD} weight="bold" /> : <CaretDown size={14} color={GOLD} weight="bold" />}
             </TouchableOpacity>
             {promptOpen && (
@@ -182,7 +184,14 @@ export default function PillowTalk({
 
             {/* Two actions. After confessing, a short note replaces Spill. */}
             {monthly.userHasSubmitted ? (
-              <Text style={styles.closedText}>You've shared your confession ✦</Text>
+              shareAgain ? (
+                <>
+                  <Text style={styles.closedText}>You've shared today's confession ✦</Text>
+                  <Text style={styles.shareAgain}>{shareAgain}</Text>
+                </>
+              ) : (
+                <Text style={styles.closedText}>You've shared your confession ✦</Text>
+              )
             ) : monthly.submissionsOpen ? (
               <TouchableOpacity
                 style={styles.primaryButton}
@@ -191,7 +200,7 @@ export default function PillowTalk({
                 <Text style={styles.primaryButtonText}>Spill Your Confession</Text>
               </TouchableOpacity>
             ) : (
-              <Text style={styles.closedText}>Confessions are closed for this month.</Text>
+              <Text style={styles.closedText}>Confessions are closed right now.</Text>
             )}
             <TouchableOpacity style={styles.outlineButton} onPress={() => readConfessions(monthly.promptId)}>
               <Text style={styles.outlineButtonText}>Read the Confessions</Text>
@@ -386,6 +395,7 @@ const styles = StyleSheet.create({
   promptBody: { fontSize: 15, lineHeight: 22, color: IVORY_60, fontFamily: 'Nunito_400Regular', marginTop: 6 },
   offPrompt: { fontSize: 14, lineHeight: 20, color: GOLD_80, fontFamily: 'Nunito_400Regular_Italic', marginTop: spacing.md },
   closedText: { fontSize: 13, color: GOLD_80, fontFamily: 'Nunito_600SemiBold', marginTop: spacing.md },
+  shareAgain: { fontSize: 14, lineHeight: 20, color: 'rgba(253,250,246,0.85)', fontFamily: 'Nunito_400Regular', marginTop: 2 },
   promptToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.md, alignSelf: 'flex-start', paddingVertical: 4 },
   promptToggleText: { fontSize: 13, color: GOLD, fontFamily: 'Nunito_700Bold' },
   primaryButton: { marginTop: spacing.md, borderRadius: 999, backgroundColor: ROSE, paddingVertical: 12, alignItems: 'center' },

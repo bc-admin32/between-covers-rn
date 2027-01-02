@@ -1,4 +1,5 @@
 import { apiPost } from '../../lib/api';
+import { parseSupport, type ConfessionSupport } from '../../lib/confessions';
 import { apiErrorMessage, apiErrorStatus, POST_DELETED_TOAST } from './deletePost';
 
 // Edit / delete a member's own confession (loungeMonthlySubmit v5): POST to
@@ -12,7 +13,8 @@ const TRY_AGAIN = 'Something went wrong. Try again in a moment.';
 export type ConfessionEditResult =
   | { kind: 'updated'; sk: string; content: string; editedAt: string }
   // Screening refused it (or saved it for moderation): the original stays.
-  | { kind: 'rejected'; message: string }
+  // `support`: the writer may be at risk, so the support view shows instead.
+  | { kind: 'rejected'; message: string; support: ConfessionSupport | null }
   // 409: the confession was deleted meanwhile. Remove it and refresh.
   | { kind: 'gone'; message: string }
   // 403 (window, not yours, suspended), 409 "Only published…", anything else.
@@ -21,14 +23,18 @@ export type ConfessionEditResult =
 export async function editConfession(promptId: string, submissionSk: string, content: string): Promise<ConfessionEditResult> {
   try {
     const res = await apiPost<{
-      result?: string; message?: string;
+      result?: string; message?: string; support?: unknown;
       submission?: { sk: string; content: string; editedAt: string };
     }>(SUBMIT_PATH, { action: 'edit', promptId, submissionSk, content });
     if (res?.result === 'updated' && res.submission) {
       return { kind: 'updated', ...res.submission };
     }
     if (res?.result === 'rejected_minor') {
-      return { kind: 'rejected', message: res.message ?? "That edit couldn't be saved. Your original confession is still up." };
+      return {
+        kind: 'rejected',
+        message: res.message ?? "That edit couldn't be saved. Your original confession is still up.",
+        support: parseSupport(res.support),
+      };
     }
     return { kind: 'error', message: TRY_AGAIN };
   } catch (err) {

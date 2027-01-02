@@ -48,7 +48,7 @@ function getThreadTypeLabel(type: ArchiveThread['sectionType']): string {
     case 'PRIMARY': return 'Discussion';
     case 'SECONDARY': return 'Reading';
     case 'IRIS_THOUGHT': return 'Iris Has Thoughts';
-    case 'MONTHLY_PROMPT': return 'Monthly Prompt';
+    case 'MONTHLY_PROMPT': return 'Confessions';
     case 'BOOK_CLUB': return 'Community Read';
     default: return 'Thread';
   }

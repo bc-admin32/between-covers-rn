@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import {
+  Keyboard,
   View, Text, TextInput, TouchableOpacity, ScrollView,
   StyleSheet, ActivityIndicator,
 } from 'react-native';
@@ -13,6 +14,8 @@ import { spacing, radius, colors } from '../../../../lib/theme';
 import { usePlayroom } from '../../../../lib/playroomPage';
 import { confirmDeletePost } from '../../../../components/lounge/deletePost';
 import { editConfession, deleteConfession } from '../../../../components/lounge/confessionActions';
+import ConfessionSupportView from '../../../../components/lounge/ConfessionSupportView';
+import type { ConfessionSupport } from '../../../../lib/confessions';
 
 const EMOJI_TRAY = ['❤️', '😂', '😭', '🔥', '👏', '✨', '😍', '💀', '🫶', '📚'];
 
@@ -41,7 +44,7 @@ function timeAgo(iso: string): string {
   return `${days}d ago`;
 }
 
-function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, onGone }: {
+function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, onGone, onSupport }: {
   submission: Submission;
   promptId: string;
   onReact: (sk: string, emoji: string) => void;
@@ -49,6 +52,8 @@ function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, on
   onDelete: (submission: Submission) => void;
   // Deleted meanwhile (409): remove it and refresh.
   onGone: (sk: string, message: string) => void;
+  // An edit refused with support: the wall shows it over the page.
+  onSupport: (message: string, support: ConfessionSupport) => void;
 }) {
   const [showEmojiTray, setShowEmojiTray] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -74,6 +79,8 @@ function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, on
     } else if (result.kind === 'gone') {
       setEditing(false);
       onGone(submission.sk, result.message);
+    } else if (result.kind === 'rejected' && result.support) {
+      onSupport(result.message, result.support);
     } else {
       // Refused or an error: the original stays.
       setEditError(result.message);
@@ -91,7 +98,7 @@ function ConfessionCard({ submission, promptId, onReact, onUpdated, onDelete, on
           style={styles.editInput}
           placeholderTextColor="rgba(196,168,130,0.5)"
         />
-        {editError && <Text style={styles.editError}>{editError}</Text>}
+        {editError && <Text style={styles.editError} accessibilityLiveRegion="polite">{editError}</Text>}
         <View style={styles.editActions}>
           <TouchableOpacity onPress={() => setEditing(false)} style={styles.editCancelButton} disabled={saving}>
             <Text style={styles.editCancelText}>Cancel</Text>
@@ -188,6 +195,13 @@ export default function MonthlyWallScreen() {
   }, []);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
 
+  const [support, setSupport] = useState<{ message: string; support: ConfessionSupport } | null>(null);
+  const closeSupport = useCallback(() => setSupport(null), []);
+  const handleSupport = useCallback((message: string, s: ConfessionSupport) => {
+    Keyboard.dismiss();
+    setSupport({ message, support: s });
+  }, []);
+
   const loadSubmissions = useCallback(() => {
     if (!promptId) return Promise.resolve();
     return apiGet<{ submissions: Submission[] }>(`/lounge/monthly/submissions?promptId=${promptId}`)
@@ -245,7 +259,10 @@ export default function MonthlyWallScreen() {
   }, [requireAccount]);
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <>
+    {support && <ConfessionSupportView message={support.message} support={support.support} onDone={closeSupport} />}
+    {/* Hidden, not removed, under the support view: their edit is kept. */}
+    <View style={[styles.container, { paddingTop: insets.top }, support && styles.hidden]}>
       {toast && (
         <View style={[styles.toast, { top: insets.top + spacing.sm }]} pointerEvents="none">
           <Text style={styles.toastText}>{toast}</Text>
@@ -273,12 +290,14 @@ export default function MonthlyWallScreen() {
                 onUpdated={handleUpdated}
                 onDelete={handleDelete}
                 onGone={handleGone}
+                onSupport={handleSupport}
               />
             ))}
           </View>
         )}
       </ScrollView>
     </View>
+    </>
   );
 }
 
@@ -286,6 +305,7 @@ const PAGE_BG = '#1A1A2E';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: PAGE_BG },
+  hidden: { display: 'none' },
   scrollContent: { paddingTop: spacing.sm, paddingBottom: spacing.xl },
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center' },
   title: { fontSize: 32, color: '#fff', fontFamily: 'Nunito_700Bold_Italic', flexShrink: 1 },
@@ -313,7 +333,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(196,168,130,0.3)', padding: spacing.md, fontSize: 15, color: '#FDFAF6',
     fontStyle: 'italic', lineHeight: 22, minHeight: 100, maxHeight: 220, textAlignVertical: 'top',
   },
-  editError: { fontSize: 12, color: '#F5A3BC', marginTop: spacing.xs },
+  editError: { fontSize: 15, lineHeight: 22, color: '#F5A3BC', marginTop: spacing.sm },
   editActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: spacing.sm, marginTop: spacing.sm },
   editCancelButton: { borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
   editCancelText: { fontSize: 13, fontWeight: '600', color: '#C4A882' },

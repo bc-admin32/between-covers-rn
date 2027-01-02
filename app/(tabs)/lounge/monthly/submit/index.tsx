@@ -1,18 +1,24 @@
 import { useEffect, useState, useRef, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
-  StyleSheet, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView,
+  StyleSheet, ActivityIndicator, Keyboard, KeyboardAvoidingView, Platform, ScrollView,
+  type ScrollViewInstance,
 } from 'react-native';
 import LoungeTopBar from '../../../../../components/lounge/LoungeTopBar';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useLightStatusBarWhileFocused } from '../../../../../lib/statusBarTone';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import { apiGet, apiPost } from '../../../../../lib/api';
+import { apiGet, apiPost, ApiError } from '../../../../../lib/api';
 import { useGuest } from '../../../../../lib/useGuest';
 import { spacing, radius, colors } from '../../../../../lib/theme';
 import { confirmDeletePost } from '../../../../../components/lounge/deletePost';
 import { editConfession, deleteConfession } from '../../../../../components/lounge/confessionActions';
+import { apiErrorStatus } from '../../../../../components/lounge/deletePost';
+import ConfessionSupportView from '../../../../../components/lounge/ConfessionSupportView';
+import {
+  parseSupport, refusalMessage, shareAgainText, type ConfessionSupport,
+} from '../../../../../lib/confessions';
 
 type Prompt = {
   promptId: string;
@@ -24,6 +30,8 @@ type Prompt = {
   submissionCount: number;
   userHasSubmitted: boolean;
   userSubmission: string | null;
+  // When they may share again, if the server says (one confession a day).
+  nextPostAt?: string | null;
   // The member's own confession, for Edit / Delete (own, published, within
   // 30 minutes; server-decided).
   userSubmissionSk?: string | null;
@@ -65,6 +73,14 @@ export default function MonthlySubmitScreen() {
   const [saving, setSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  // A refusal that came with support: shown instead of the page, over their text.
+  const [support, setSupport] = useState<{ message: string | null; support: ConfessionSupport } | null>(null);
+  const closeSupport = useCallback(() => setSupport(null), []);
+  const openSupport = (message: string | null, s: ConfessionSupport) => {
+    Keyboard.dismiss();
+    setSupport({ message, support: s });
+  };
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -73,6 +89,22 @@ export default function MonthlySubmitScreen() {
     toastTimer.current = setTimeout(() => setToast(null), 3000);
   }, []);
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current); }, []);
+
+  // Messages sit under the box, which the keyboard may cover: bring them up.
+  useEffect(() => {
+    if (!submitError && !editError) return;
+    Keyboard.dismiss();
+    const t = setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 250);
+    return () => clearTimeout(t);
+  }, [submitError, editError]);
+
+  // Typing at the end of the box: keep the line being written above the button.
+  const caret = useRef(0);
+  const followCaret = (value: string) => {
+    setTimeout(() => {
+      if (value && caret.current >= value.length) scrollRef.current?.scrollToEnd({ animated: false });
+    }, 0);
+  };
 
   const loadPrompt = useCallback(() => {
     if (!promptId) return Promise.resolve();
@@ -114,6 +146,8 @@ export default function MonthlySubmitScreen() {
       setEditing(false);
     } else if (result.kind === 'gone') {
       handleGone(result.message);
+    } else if (result.kind === 'rejected' && result.support) {
+      openSupport(result.message, result.support);
     } else {
       // Refused or an error (incl. 403 suspended): the original stays.
       setEditError(result.message);
@@ -144,24 +178,26 @@ export default function MonthlySubmitScreen() {
     setSubmitting(true);
     setSubmitError(null);
     try {
-      const res = await apiPost<{ result?: string; message?: string }>('/lounge/monthly/submit', {
+      const res = await apiPost<{ result?: string; message?: string; support?: unknown }>('/lounge/monthly/submit', {
         promptId,
         content: text.trim(),
         // Confessions are always anonymous.
         anonymous: true,
       });
       if (res?.result === 'rejected_minor') {
-        // Screening refused it: nothing was posted. Keep their text so they
-        // can rework it. loungeMonthlySubmit v5 sends no message here today,
-        // so the fallback is what members see until it does.
+        // Screening refused it: nothing was posted. Their text is kept.
+        const help = parseSupport(res.support);
+        if (help) { openSupport(res.message ?? null, help); return; }
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
         setSubmitError(res.message ?? "Oh, we love a juicy confession, but let's reword that one and try again. 🩷");
         return;
       }
       setSubmitted(true);
-    } catch {
+    } catch (err) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      setSubmitError('Something went wrong. Try again in a moment.');
+      // The server's own words when it refused (e.g. already shared today).
+      const refused = err instanceof ApiError ? refusalMessage(apiErrorStatus(err), err.body) : null;
+      setSubmitError(refused ?? 'Something went wrong. Try again in a moment.');
     } finally {
       setSubmitting(false);
     }
@@ -201,7 +237,12 @@ export default function MonthlySubmitScreen() {
     );
   }
 
+  if (support) {
+    return <ConfessionSupportView message={support.message} support={support.support} onDone={closeSupport} />;
+  }
+
   const ownSk = prompt.userHasSubmitted ? prompt.userSubmissionSk : null;
+  const shareAgain = shareAgainText(prompt.nextPostAt);
 
   return (
     <KeyboardAvoidingView
@@ -217,7 +258,13 @@ export default function MonthlySubmitScreen() {
       <LoungeTopBar color={PAGE_BG}>
         <Text style={styles.title} numberOfLines={2} maxFontSizeMultiplier={1.4}>{prompt.title}</Text>
       </LoungeTopBar>
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={scrollRef}
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <Text style={styles.body}>{prompt.body}</Text>
 
         {prompt.userHasSubmitted ? (
@@ -227,28 +274,25 @@ export default function MonthlySubmitScreen() {
               <TextInput
                 value={editText}
                 onChangeText={setEditText}
+                onSelectionChange={(e) => { caret.current = e.nativeEvent.selection.end; }}
+                onContentSizeChange={() => followCaret(editText)}
                 multiline
                 autoFocus
                 placeholderTextColor="rgba(196,168,130,0.5)"
                 style={styles.input}
               />
-              {editError && <Text style={styles.submitError}>{editError}</Text>}
-              <View style={styles.ownButtonRow}>
-                <TouchableOpacity style={styles.ownOutlineButton} onPress={() => setEditing(false)} disabled={saving}>
-                  <Text style={styles.ownOutlineButtonText}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.ownSaveButton, (saving || !editText.trim()) && styles.submitButtonDisabled]}
-                  onPress={saveEdit}
-                  disabled={saving || !editText.trim()}
-                >
-                  <Text style={styles.submitButtonText}>{saving ? 'Saving…' : 'Save'}</Text>
-                </TouchableOpacity>
-              </View>
+              {editError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{editError}</Text>}
             </>
           ) : (
             <>
-              <Text style={styles.ownLabel}>Your confession ✦</Text>
+              {shareAgain ? (
+                <>
+                  <Text style={styles.sharedTitle}>You've shared today's confession ✦</Text>
+                  <Text style={styles.sharedWhen}>{shareAgain}</Text>
+                </>
+              ) : (
+                <Text style={styles.ownLabel}>Your confession ✦</Text>
+              )}
               <View style={styles.ownBox}>
                 <Text style={styles.ownText}>{prompt.userSubmission}</Text>
                 {!!prompt.userSubmissionEditedAt && <Text style={styles.ownEdited}>edited</Text>}
@@ -274,26 +318,47 @@ export default function MonthlySubmitScreen() {
         <TextInput
           value={text}
           onChangeText={setText}
+          onSelectionChange={(e) => { caret.current = e.nativeEvent.selection.end; }}
+          onContentSizeChange={() => followCaret(text)}
           multiline
           placeholder="Write your confession…"
           placeholderTextColor="rgba(196,168,130,0.5)"
           style={styles.input}
         />
 
-        {submitError && <Text style={styles.submitError}>{submitError}</Text>}
-
-        <TouchableOpacity
-          style={[styles.submitButton, (!text.trim() || submitting) && styles.submitButtonDisabled]}
-          onPress={handleSubmit}
-          disabled={submitting || !text.trim()}
-        >
-          <Text style={styles.submitButtonText}>
-            {submitting ? 'Submitting…' : 'Submit'}
-          </Text>
-        </TouchableOpacity>
+        {submitError && <Text style={styles.submitError} accessibilityLiveRegion="polite">{submitError}</Text>}
         </>
         )}
       </ScrollView>
+
+      {/* Outside the ScrollView, so it stays above the keyboard and works on
+          the first tap. */}
+      {!prompt.userHasSubmitted ? (
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[styles.submitButton, (!text.trim() || submitting) && styles.submitButtonDisabled]}
+            onPress={handleSubmit}
+            disabled={submitting || !text.trim()}
+          >
+            <Text style={styles.submitButtonText}>
+              {submitting ? 'Submitting…' : 'Submit'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      ) : editing && (
+        <View style={[styles.footer, styles.ownButtonRow]}>
+          <TouchableOpacity style={styles.ownOutlineButton} onPress={() => setEditing(false)} disabled={saving}>
+            <Text style={styles.ownOutlineButtonText}>Cancel</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.ownSaveButton, (saving || !editText.trim()) && styles.submitButtonDisabled]}
+            onPress={saveEdit}
+            disabled={saving || !editText.trim()}
+          >
+            <Text style={styles.submitButtonText}>{saving ? 'Saving…' : 'Save'}</Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -302,10 +367,12 @@ const PAGE_BG = '#1A1A2E';
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: PAGE_BG },
+  scroll: { flex: 1 },
+  footer: { paddingHorizontal: spacing.lg, paddingVertical: spacing.sm, backgroundColor: PAGE_BG },
   scrollContent: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl },
   backButton: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(196,168,130,0.15)', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
   title: { fontSize: 28, flex: 1, color: '#FDFAF6', fontStyle: 'italic', fontWeight: '700', lineHeight: 34 },
-  body: { fontSize: 14, color: 'rgba(253,250,246,0.6)', lineHeight: 22, marginBottom: spacing.xl },
+  body: { fontSize: 14, color: 'rgba(253,250,246,0.6)', lineHeight: 22, marginBottom: spacing.md },
   input: {
     backgroundColor: 'rgba(253,250,246,0.07)',
     borderRadius: radius.md,
@@ -320,7 +387,8 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
     marginBottom: spacing.lg,
   },
-  submitError: { fontSize: 12, color: '#B83255', marginBottom: spacing.sm },
+  // 8.7:1 on the page.
+  submitError: { fontSize: 16, lineHeight: 24, color: '#F5A3BC', marginBottom: spacing.sm },
   submitButton: { borderRadius: 999, paddingVertical: 14, backgroundColor: '#B83255', alignItems: 'center' },
   submitButtonDisabled: { backgroundColor: '#6A5969' },
   submitButtonText: { fontSize: 15, fontWeight: '600', color: '#fff' },
@@ -332,6 +400,8 @@ const styles = StyleSheet.create({
   doneButton: { borderRadius: 999, paddingHorizontal: 32, paddingVertical: 12, borderWidth: 1, borderColor: 'rgba(196,168,130,0.5)' },
   doneButtonText: { fontSize: 14, fontWeight: '600', color: '#C4A882' },
   // The member's own confession (already submitted).
+  sharedTitle: { fontSize: 16, lineHeight: 22, color: '#C4A882', fontFamily: 'Nunito_700Bold' },
+  sharedWhen: { fontSize: 15, lineHeight: 22, color: 'rgba(253,250,246,0.85)', fontFamily: 'Nunito_400Regular', marginBottom: spacing.md },
   ownLabel: { fontSize: 12, color: '#C4A882', fontWeight: '600', letterSpacing: 1, marginBottom: spacing.sm },
   ownBox: { backgroundColor: 'rgba(253,250,246,0.07)', borderRadius: radius.md, padding: spacing.md, borderWidth: 0.5, borderColor: 'rgba(196,168,130,0.2)', marginBottom: spacing.lg },
   ownText: { fontSize: 15, fontStyle: 'italic', color: 'rgba(253,250,246,0.85)', lineHeight: 22 },

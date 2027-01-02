@@ -14,9 +14,10 @@ import {
 import { useGuest } from '../../../lib/useGuest';
 import type { CommunityRead } from '../../../lib/communityRead';
 import { spacing, radius, colors } from '../../../lib/theme';
-import { parseLocalDate, formatFullDate, formatWeekRange } from '../../../lib/dateUtils';
+import { formatFullDate, formatWeekRange } from '../../../lib/dateUtils';
 import { hasLayoutField, setActiveCozyLayout, useActiveCozyLayout } from '../../../lib/cozyLayout';
 import { withoutBold } from '../../../lib/plainText';
+import { shareAgainText } from '../../../lib/confessions';
 import { useLightStatusBarWhileFocused } from '../../../lib/statusBarTone';
 import { usePopupOpen } from '../../../lib/popups';
 import LinesEntryRow from '../../../components/lines/LinesEntryRow';
@@ -34,7 +35,7 @@ export type Section =
   | { type: 'SECONDARY_THREAD'; sk: string; threadId: string; sectionHeaderLabel?: string | null; title: string; description: string; ctaLabel: string; buttonLabel?: string | null; isHot: boolean; replyCount?: number; allowsAnonymous?: boolean }
   | { type: 'IRIS_THOUGHT'; sk: string; title: string; body: string; ctaLabel: string; isHot: boolean; threadId?: string | null; replyCount?: number }
   | { type: 'POLL'; sk: string; pollId: string; question: string; options: PollOption[]; totalVotes: number; hasVoted: boolean; selectedOptionId: string | null; isHot: boolean }
-  | { type: 'MONTHLY_PROMPT'; promptId: string; title: string; body: string; submissionsOpen: boolean; closesAt: string | null; submissionCount: number; userHasSubmitted: boolean; userSubmission: string | null; isHot: boolean; anonymous?: boolean }
+  | { type: 'MONTHLY_PROMPT'; promptId: string; title: string; body: string; submissionsOpen: boolean; closesAt: string | null; submissionCount: number; userHasSubmitted: boolean; userSubmission: string | null; nextPostAt?: string | null; isHot: boolean; anonymous?: boolean }
   // Month-long discussion of the Cozy Book of the Month, opened by Iris.
   | CommunityRead;
 // Sections are always looked up by type (sections.find), so a type this build
@@ -63,10 +64,6 @@ type LoungeData = {
 // the PlayRoom home can start the fetch. resetLoungeCache is re-exported here
 // because signOut() and landAfterAuth import it from this route.
 export { resetLoungeCache };
-
-function formatMonth(startDate: string): string {
-  return parseLocalDate(startDate).toLocaleDateString('en-US', { month: 'long' });
-}
 
 function Divider() {
   return (
@@ -287,6 +284,7 @@ export default function LoungeScreen() {
   const iris = active.sections.find((s) => s.type === 'IRIS_THOUGHT') as Extract<Section, { type: 'IRIS_THOUGHT' }> | undefined;
   const poll = active.sections.find((s) => s.type === 'POLL') as Extract<Section, { type: 'POLL' }> | undefined;
   const monthly = active.sections.find((s) => s.type === 'MONTHLY_PROMPT') as Extract<Section, { type: 'MONTHLY_PROMPT' }> | undefined;
+  const shareAgain = shareAgainText(monthly?.nextPostAt);
   const bookClub = active.sections.find((s) => s.type === 'BOOK_CLUB') as Extract<Section, { type: 'BOOK_CLUB' }> | undefined;
 
   const hasVoted = poll?.hasVoted || !!pollResult;
@@ -596,7 +594,7 @@ export default function LoungeScreen() {
           <>
             <Divider />
             <View style={[styles.card, styles.monthlyCard]}>
-              <Text style={styles.monthlyLabel}>{formatMonth(active.startDate)} Prompt</Text>
+              <Text style={styles.monthlyLabel}>Confessions</Text>
               {monthly.isHot && (
                 <View style={styles.monthlyHotBadge}>
                   <Text style={styles.monthlyHotBadgeText}>🔥 Hot</Text>
@@ -609,7 +607,14 @@ export default function LoungeScreen() {
 
               {monthly.userHasSubmitted ? (
                 <View>
-                  <Text style={styles.monthlyYoursLabel}>Your confession ✦</Text>
+                  {shareAgain ? (
+                    <>
+                      <Text style={styles.monthlySharedLabel}>You've shared today's confession ✦</Text>
+                      <Text style={styles.monthlyShareAgain}>{shareAgain}</Text>
+                    </>
+                  ) : (
+                    <Text style={styles.monthlyYoursLabel}>Your confession ✦</Text>
+                  )}
                   <View style={styles.monthlySubmission}>
                     <Text style={styles.monthlySubmissionText}>"{monthly.userSubmission}"</Text>
                   </View>
@@ -730,6 +735,8 @@ const styles = StyleSheet.create({
   monthlyCount: { fontSize: 11, color: 'rgba(196,168,130,0.8)', marginBottom: spacing.md },
   monthlyDivider: { height: 0.5, backgroundColor: 'rgba(196,168,130,0.3)', marginBottom: spacing.md },
   monthlyYoursLabel: { fontSize: 11, color: 'rgba(196,168,130,0.8)', marginBottom: spacing.sm },
+  monthlySharedLabel: { fontSize: 14, lineHeight: 20, color: '#C4A882', fontFamily: 'Nunito_700Bold' },
+  monthlyShareAgain: { fontSize: 14, lineHeight: 20, color: 'rgba(253,250,246,0.85)', fontFamily: 'Nunito_400Regular', marginBottom: spacing.sm },
   monthlySubmission: { backgroundColor: 'rgba(253,250,246,0.07)', borderRadius: radius.md, padding: spacing.md, marginBottom: spacing.md, borderWidth: 0.5, borderColor: 'rgba(196,168,130,0.2)' },
   monthlySubmissionText: { fontSize: 13, fontStyle: 'italic', color: 'rgba(253,250,246,0.75)', lineHeight: 20 },
   monthlyButtonRow: { flexDirection: 'row', gap: spacing.sm, flexWrap: 'wrap' },
