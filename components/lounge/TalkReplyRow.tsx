@@ -29,17 +29,36 @@ export default function TalkReplyRow({ reply, threadId, onReplyTo, onReact, onSa
   const { author, replyTo } = reply;
   const canEdit = reply.canEdit && !!onSave;
   const canDelete = reply.canDelete && !!onDelete;
-  const canReport = !reply.isOwn && !!threadId;
+  const hasActions = !!onReplyTo || canEdit || canDelete;
+  // Report, hide, block: after Reply, or else beside React, or else (a past
+  // confession) at the reply's right edge.
+  const menu = !reply.isOwn && !!threadId && (
+    <PostMenu
+      threadId={threadId}
+      replyId={reply.replyId}
+      // Only members who chose their own name can be blocked.
+      targetUserId={author.type === 'member' ? author.userId : null}
+      displayName={author.label}
+      isOwn={false}
+      onHide={onHide}
+      onHidden={onHidden}
+      onBlocked={onBlocked}
+      onToast={onToast}
+    />
+  );
 
   return (
     <View style={styles.row}>
       <WhoAvatar who={author} size={34} />
       <View style={styles.main}>
         <View style={styles.bubble}>
-          <Text style={styles.head}>
-            <Text style={[styles.who, author.type === 'op' && styles.op]}>{author.label}</Text>
-            {reply.isOwn ? ' (you)' : ''}  {timeAgo(reply.createdAt)}{reply.editedAt ? ' · edited' : ''}
-          </Text>
+          <View style={styles.headRow}>
+            <Text style={styles.head}>
+              <Text style={[styles.who, author.type === 'op' && styles.op]}>{author.label}</Text>
+              {reply.isOwn ? ' (you)' : ''}  {timeAgo(reply.createdAt)}{reply.editedAt ? ' · edited' : ''}
+            </Text>
+            {!hasActions && !onReact && menu}
+          </View>
           {replyTo && (
             <Text style={styles.quote} numberOfLines={2}>
               {replyTo.kind === 'deleted' ? '↩ deleted comment' : replyTo.kind === 'hidden' ? '↩ hidden comment'
@@ -62,26 +81,13 @@ export default function TalkReplyRow({ reply, threadId, onReplyTo, onReact, onSa
 
         {!editing && (
           <>
-            <View style={styles.reactions}><TalkReactions reactions={reply.reactions} onReact={onReact} /></View>
-            {(onReplyTo || canEdit || canDelete || canReport) && (
+            <View style={styles.reactions}><TalkReactions reactions={reply.reactions} onReact={onReact} after={!hasActions && !!onReact && menu} /></View>
+            {hasActions && (
               <View style={styles.actions}>
                 {onReplyTo && <Action label="Reply" onPress={onReplyTo} hint={`Reply to ${author.label}`} />}
                 {canEdit && <Action label="Edit" onPress={() => setEditing(true)} />}
                 {canDelete && <Action label="Delete" onPress={onDelete!} />}
-                {canReport && (
-                  <PostMenu
-                    threadId={threadId!}
-                    replyId={reply.replyId}
-                    // Only members who chose their own name can be blocked.
-                    targetUserId={author.type === 'member' ? author.userId : null}
-                    displayName={author.label}
-                    isOwn={false}
-                    onHide={onHide}
-                    onHidden={onHidden}
-                    onBlocked={onBlocked}
-                    onToast={onToast}
-                  />
-                )}
+                {menu}
               </View>
             )}
           </>
@@ -103,7 +109,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' },
   main: { flex: 1 },
   bubble: { backgroundColor: 'rgba(255,255,255,0.08)', borderRadius: radius.lg, borderTopLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10 },
-  head: { fontSize: 12, lineHeight: 18, color: 'rgba(253,250,246,0.65)', fontFamily: 'Nunito_400Regular' },
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.sm },
+  head: { flex: 1, fontSize: 12, lineHeight: 18, color: 'rgba(253,250,246,0.65)', fontFamily: 'Nunito_400Regular' },
   who: { fontSize: 14, color: '#FDFAF6', fontFamily: 'Nunito_700Bold' },
   op: { color: '#C4A882' },
   quote: { fontSize: 13, lineHeight: 19, color: 'rgba(253,250,246,0.75)', fontFamily: 'Nunito_400Regular', borderLeftWidth: 2, borderLeftColor: '#C4A882', paddingLeft: spacing.sm, marginVertical: 4 },

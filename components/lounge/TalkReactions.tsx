@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { spacing } from '../../lib/theme';
 import type { TalkReaction } from '../../lib/confessionModel';
 import { EmojiTray } from './EmojiTray';
 
-// Reactions and the React button. Without onReact they're only shown.
-export default function TalkReactions({ reactions, onReact }: {
-  reactions: TalkReaction[]; onReact?: (emoji: string) => void;
+// Reactions and the React button, then `after`. Without onReact they're only
+// shown.
+export default function TalkReactions({ reactions, onReact, after }: {
+  reactions: TalkReaction[]; onReact?: (emoji: string) => void; after?: ReactNode;
 }) {
   const [tray, setTray] = useState(false);
   if (!reactions.length && !onReact) return null;
@@ -37,6 +38,7 @@ export default function TalkReactions({ reactions, onReact }: {
             <Text style={styles.reactText}>React</Text>
           </TouchableOpacity>
         )}
+        {after}
       </View>
       {tray && <EmojiTray onPick={pick} style={styles.tray} />}
     </>
@@ -44,7 +46,7 @@ export default function TalkReactions({ reactions, onReact }: {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: spacing.sm },
   pill: { minHeight: 34, justifyContent: 'center', borderRadius: 999, paddingHorizontal: 12, backgroundColor: 'rgba(255,255,255,0.08)', borderWidth: 1, borderColor: 'transparent' },
   mine: { backgroundColor: 'rgba(184,50,85,0.35)', borderColor: '#F5A3BC' },
   pillText: { fontSize: 14, color: '#FDFAF6', fontFamily: 'Nunito_600SemiBold' },
